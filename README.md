@@ -15,6 +15,21 @@ Si no carga, abre el puerto: `sudo ufw allow 8787/tcp`.
 
 Deja la terminal abierta mientras uses la app. Para probarla sin YouTube: `python bridge/vidaatube.py --mock`.
 
+## En una Raspberry Pi (siempre prendida)
+
+Con Raspberry Pi OS Lite (64-bit), de preferencia con cable de red:
+
+```
+sudo apt update && sudo apt install -y git python3-venv unzip
+git clone https://github.com/Daglitch17/vidaa-tube.git
+python3 -m venv ~/vidaatube-env && ~/vidaatube-env/bin/pip install -U "yt-dlp[default]"
+curl -fsSL https://deno.land/install.sh | sh -s -- -y
+sudo bash vidaa-tube/bridge/servicio.sh
+```
+
+El último paso deja el puente corriendo siempre, también después de reiniciar, y muestra la dirección que se abre en
+la TV. Para actualizar: `cd ~/vidaa-tube && git pull && sudo systemctl restart vidaatube`.
+
 ## Funciones
 
 - Sin anuncios y con SponsorBlock.
