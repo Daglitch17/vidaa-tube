@@ -229,6 +229,39 @@ def from_lockup(lockup):
                   durationText=duration_text, duration=parse_duration(duration_text), live=live)
 
 
+def jpeg_thumbnail(url):
+    """A video picture as JPEG (YouTube may answer WebP, which old TV engines cannot show)."""
+    m = re.search(r"/(vi|vi_webp|vi_lc)/([A-Za-z0-9_-]{11})/", url or "")
+    if not m:
+        return url
+    return "https://i.ytimg.com/vi/%s/mqdefault.jpg" % m.group(2)
+
+
+def from_playlist_lockup(lockup):
+    if not isinstance(lockup, dict) or lockup.get("contentType") not in ("LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                                                         "LOCKUP_CONTENT_TYPE_PODCAST"):
+        return None
+    pid = lockup.get("contentId") or ""
+    if not pid or pid.startswith("RD"):          # mixes are endless radios, not lists
+        return None
+    meta = at(lockup, "metadata", "lockupMetadataViewModel")
+    rows = _metadata_rows(at(meta, "metadata", "contentMetadataViewModel"))
+    channel = rows[0][0] if rows and len(rows[0]) >= 2 else ""
+    image = at(lockup, "contentImage", "collectionThumbnailViewModel", "primaryThumbnail")
+    thumb = jpeg_thumbnail(best_image(at(image, "thumbnailViewModel", "image", "sources")))
+    count = ""
+    for _, badge in walk(image, ("thumbnailBadgeViewModel",)):
+        count = at(badge, "text") or ""
+        if count:
+            break
+    return {"type": "playlist", "id": pid, "title": text_of(at(meta, "title")), "channel": channel,
+            "count": count, "thumb": thumb}
+
+
+def from_any_lockup(lockup):
+    return from_lockup(lockup) or from_playlist_lockup(lockup)
+
+
 def from_shorts_lockup(lockup):
     vid = at(lockup, "onTap", "innertubeCommand", "reelWatchEndpoint", "videoId")
     if not valid_video_id(vid):
@@ -265,7 +298,7 @@ def parse_search(doc):
         elif key == "videoRenderer":
             _add(items, seen, from_video_renderer(value))
         elif key == "lockupViewModel":
-            _add(items, seen, from_lockup(value))
+            _add(items, seen, from_any_lockup(value))
         elif key == "shortsLockupViewModel":
             _add(shorts, shorts_seen, from_shorts_lockup(value))
         elif key == "reelItemRenderer" and valid_video_id(at(value, "videoId")):
@@ -315,7 +348,7 @@ def parse_videos(doc):
     items, seen = [], set()
     for key, value in walk(doc, ("lockupViewModel", "videoRenderer", "gridVideoRenderer", "shortsLockupViewModel")):
         if key == "lockupViewModel":
-            _add(items, seen, from_lockup(value))
+            _add(items, seen, from_any_lockup(value))
         elif key == "shortsLockupViewModel":
             _add(items, seen, from_shorts_lockup(value))
         else:
@@ -536,3 +569,158 @@ def parse_rss(text):
                             publishedAt=entry.findtext(_ATOM + "published") or None,
                             viewCount=int(views) if views.isdigit() else None, short=short))
     return items
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The TV client's pages (signed-in feeds, playlists), after Playtube's parseTiles
+
+
+def _tile_item(tile):
+    """A TV tile (YouTube's TV app) as a video or playlist card, or None."""
+    kind = at(tile, "contentType")
+    if kind not in ("TILE_CONTENT_TYPE_VIDEO", "TILE_CONTENT_TYPE_PLAYLIST"):
+        return None
+    playlist = kind == "TILE_CONTENT_TYPE_PLAYLIST"
+    cid = at(tile, "contentId") or ""
+    if not cid and not playlist:
+        cid = at(tile, "onSelectCommand", "watchEndpoint", "videoId") or ""
+    if not cid and playlist:
+        browse = at(tile, "onSelectCommand", "browseEndpoint", "browseId") or ""
+        cid = browse[2:] if browse.startswith("VL") else ""
+    if not cid or (playlist and cid.startswith("RD")) or (not playlist and not valid_video_id(cid)):
+        return None
+    meta = at(tile, "metadata", "tileMetadataRenderer")
+    parts = []
+    for line in (at(meta, "lines") or [])[:4]:
+        row = [text_of(at(i, "lineItemRenderer", "text")) for i in (at(line, "lineRenderer", "items") or [])[:8]]
+        parts.append([p for p in row if p and p.strip() != "\u2022"])
+    header = at(tile, "header", "tileHeaderRenderer")
+    duration, live, watched = "", False, None
+    for _, ov in walk(at(header, "thumbnailOverlays"), ("thumbnailOverlayTimeStatusRenderer",
+                                                        "thumbnailOverlayResumePlaybackRenderer")):
+        if "percentDurationWatched" in ov:
+            watched = ov.get("percentDurationWatched")
+        elif ov.get("style") == "LIVE":
+            live = True
+        else:
+            duration = text_of(ov.get("text"))
+    channel = parts[0][0] if parts and parts[0] else ""
+    rest = [p for line in parts[1:] for p in line]
+    if playlist:
+        return {"type": "playlist", "id": cid, "title": text_of(at(meta, "title")), "channel": channel,
+                "count": duration, "thumb": jpeg_thumbnail(best_image(at(header, "thumbnail", "thumbnails")))}
+    return _video(cid, title=text_of(at(meta, "title")), channel=channel, views=rest[0] if rest else "",
+                  published=rest[1] if len(rest) > 1 else "", durationText=duration,
+                  duration=parse_duration(duration), live=live, watched=watched)
+
+
+def parse_tiles(doc):
+    """A page of YouTube's TV app: every card, the shelves they sit in (Home), and the next page."""
+    items, seen = [], set()
+    for _, tile in walk(doc, ("tileRenderer",)):
+        item = _tile_item(tile)
+        if item:
+            _add(items, seen, item)
+    shelves = []
+    for _, shelf in walk(doc, ("shelfRenderer",)):
+        title = text_of(shelf.get("title")) or text_of(at(shelf, "headerRenderer", "shelfHeaderRenderer", "title"))
+        cards, mine = [], set()
+        for _, tile in walk(shelf.get("content"), ("tileRenderer",)):
+            item = _tile_item(tile)
+            if item:
+                _add(cards, mine, item)
+        if cards:
+            shelves.append({"title": title, "items": cards})
+    cont = None
+    for name in ("sectionListRenderer", "sectionListContinuation", "gridContinuation", "gridRenderer",
+                 "playlistVideoListContinuation", "playlistVideoListRenderer"):
+        section = first(doc, name)
+        token = at(section, "continuations", 0, "nextContinuationData", "continuation")
+        if token:
+            cont = token
+            break
+    if not cont:
+        cont = at(first(doc, "nextContinuationData"), "continuation") or continuation_of(doc)
+    return {"items": items, "shelves": shelves, "cont": cont}
+
+
+def parse_playlist_web(doc):
+    """A playlist page of the web client (the TV client is tried first)."""
+    items, seen = [], set()
+    for _, r in walk(doc, ("playlistVideoRenderer",)):
+        vid = r.get("videoId") or ""
+        if not valid_video_id(vid) or r.get("isPlayable") is False:
+            continue
+        info = [p for p in (text_of(r.get("videoInfo")) or "").split(" \u2022 ") if p]
+        byline = r.get("shortBylineText") or {}
+        channel_id = at(byline, "runs", 0, "navigationEndpoint", "browseEndpoint", "browseId") or ""
+        duration = _int(r.get("lengthSeconds"))
+        _add(items, seen, _video(vid, title=text_of(r.get("title")), channel=text_of(byline), channelId=channel_id,
+                                 views=info[0] if info else "", published=info[1] if len(info) > 1 else "",
+                                 durationText=text_of(r.get("lengthText")), duration=duration))
+    for _, lockup in walk(doc, ("lockupViewModel",)):
+        item = from_lockup(lockup)
+        if item:
+            _add(items, seen, item)
+    page = {"items": items, "shelves": [], "cont": continuation_of(doc)}
+    header = first(doc, "playlistHeaderRenderer")
+    if isinstance(header, dict):
+        page["playlist"] = {"title": text_of(header.get("title")), "channel": text_of(header.get("ownerText")),
+                            "count": text_of(header.get("numVideosText"))}
+    else:
+        view = first(doc, "pageHeaderViewModel") or {}
+        rows = _metadata_rows(at(view, "metadata", "contentMetadataViewModel"))
+        page["playlist"] = {"title": text_of(at(view, "title", "dynamicTextViewModel", "text")),
+                            "channel": rows[0][0] if rows and rows[0] else "",
+                            "count": next((p for row in rows for p in row if any(ch.isdigit() for ch in p)), "")}
+    return page
+
+
+def parse_video_state(doc):
+    state = {"rating": "none", "subscribed": None, "channelId": "", "likes": ""}
+    like = first(doc, "likeButtonRenderer")
+    if isinstance(like, dict):
+        status = like.get("likeStatus")
+        state["rating"] = "like" if status == "LIKE" else ("dislike" if status == "DISLIKE" else "none")
+        state["likes"] = text_of(like.get("likeCountText"))
+    sub = first(doc, "subscribeButtonRenderer")
+    if isinstance(sub, dict):
+        state["subscribed"] = bool(sub.get("subscribed"))
+        state["channelId"] = sub.get("channelId") or ""
+    return state
+
+
+def parse_playback_tracking(doc):
+    tracking = at(doc, "playbackTracking") or {}
+    return {"playback": at(tracking, "videostatsPlaybackUrl", "baseUrl") or "",
+            "watchtime": at(tracking, "videostatsWatchtimeUrl", "baseUrl") or ""}
+
+
+def parse_votes(doc):
+    likes, dislikes = at(doc, "likes"), at(doc, "dislikes")
+    if not isinstance(likes, int) or not isinstance(dislikes, int):
+        raise ParseError("votes: no counts")
+    return {"likes": likes, "dislikes": dislikes}
+
+
+def parse_branding(doc):
+    """DeArrow: its best title and thumbnail time, when they replace YouTube's (after Playtube's parseBranding)."""
+    def trusted(entry):
+        votes = at(entry, "votes")
+        return bool(at(entry, "locked")) or (isinstance(votes, int) and votes >= 0)
+
+    out = {"title": "", "thumbTime": None}
+    for entry in at(doc, "titles") or []:
+        if not trusted(entry):
+            continue
+        if not at(entry, "original"):
+            out["title"] = (at(entry, "title") or "").replace(">", "")
+        break
+    for entry in at(doc, "thumbnails") or []:
+        if not trusted(entry):
+            continue
+        if not at(entry, "original"):
+            t = at(entry, "timestamp")
+            out["thumbTime"] = t if isinstance(t, (int, float)) and 0 <= t < 1e7 else None
+        break
+    return out

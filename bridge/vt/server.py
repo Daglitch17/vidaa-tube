@@ -17,12 +17,14 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import dash, innertube
+from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 CHUNK = 64 * 1024
-STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502}
+STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
+HLS_HOSTS = (".googlevideo.com", ".youtube.com")
 
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
@@ -68,12 +70,15 @@ class TTLCache(object):
 class Bridge(object):
     """What the handlers share."""
 
-    def __init__(self, upstream, app_dir, hl="es", gl="MX", invidious="", log_dir=None, quiet=False, mock=False):
+    def __init__(self, upstream, app_dir, hl="es", gl="MX", invidious="", log_dir=None, quiet=False, mock=False,
+                 account_path=None):
         self.upstream = upstream
         self.app_dir = os.path.abspath(app_dir)
         self.quiet = quiet
         self.mock = mock
         self.yt = innertube.InnerTube(upstream, hl=hl, gl=gl, invidious=invidious, log=self.log)
+        self.account = Account(upstream, account_path, log=self.log)
+        self.tracking = TTLCache(6 * 3600)
         self.pages = TTLCache(600)
         self.feeds = TTLCache(600)
         self.pool = ThreadPoolExecutor(max_workers=6)
@@ -166,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urllib.parse.urlparse(self.path)
         query = urllib.parse.parse_qs(url.query)
+        path = url.path
         try:
             if url.path == "/__log":
                 try:
@@ -174,6 +180,10 @@ class Handler(BaseHTTPRequestHandler):
                     entries = []
                 self.bridge.tv_log(entries if isinstance(entries, list) else [entries])
                 return self._send(204, b"", "text/plain")
+            if path.startswith("/api/account") or path in ("/api/rate", "/api/subscribe", "/api/watch",
+                                                           "/api/watchlater"):
+                self._body()
+                return self.account_post(path, query)
             if url.path == "/api/sb/viewed":
                 uuid = _first(query, "uuid")
                 self._body()
@@ -181,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.bridge.pool.submit(self.bridge.yt.segment_viewed, uuid)
                 return self._send(204, b"", "text/plain")
             return self._error("unavailable", "no such endpoint", 404)
+        except YTError as err:
+            self.bridge.log("%s -> %s: %s" % (path, err.kind, err.message))
+            return self._error(err.kind, err.message)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -191,6 +204,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path.startswith("/vp/"):
                 return self.proxy(path)
+            if path.startswith("/hlsp/"):
+                return self.hls_proxy(path, query)
             if path.startswith("/api/"):
                 return self.api(path, query)
             return self.static(path)
@@ -252,6 +267,39 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"segments": yt.segments(vid, cats)})
         if path == "/api/captions":
             return self.captions(query)
+        if path == "/api/account":
+            return self._json(b.account.status())
+        if path == "/api/account/poll":
+            return self._json(b.account.poll(yt.account_name))
+        if path == "/api/feed/account":
+            fid, cont = _first(query, "id"), _first(query, "cont") or None
+            if fid not in innertube.ACCOUNT_FEEDS:
+                return self._error("bad", "feed no válido", 400)
+            return self._json(b.account.with_token(lambda t: yt.account_feed(fid, t, cont)))
+        if path == "/api/playlist":
+            pid, cont = _first(query, "id"), _first(query, "cont") or None
+            if not re.match(r"^[A-Za-z0-9_-]{2,64}$", pid):
+                return self._error("bad", "lista no válida", 400)
+            if b.account.signed_in():
+                return self._json(b.account.with_token(lambda t: yt.playlist(pid, t, cont)))
+            key = ("playlist", pid, cont)
+            page = b.pages.get(key) or b.pages.put(key, yt.playlist(pid, None, cont))
+            return self._json(page)
+        if path == "/api/state":
+            vid = _first(query, "id")
+            return self._json(b.account.with_token(lambda t: yt.video_state(vid, t)))
+        if path == "/api/votes":
+            return self._json(yt.votes(_first(query, "id")))
+        if path == "/api/branding":
+            ids = [i for i in _first(query, "ids").split(",") if re.match(r"^[A-Za-z0-9_-]{11}$", i)][:40]
+            found = {}
+            for vid, value in zip(ids, b.pool.map(yt.branding, ids)):
+                if value and (value["title"] or value["thumbTime"] is not None):
+                    found[vid] = value
+            return self._json(found)
+        m = re.match(r"^/api/hls/([A-Za-z0-9_-]{11})\.m3u8$", path)
+        if m:
+            return self.hls_master(m.group(1))
         return self._error("unavailable", "no such endpoint", 404)
 
     def feed(self, ids):
@@ -303,7 +351,8 @@ class Handler(BaseHTTPRequestHandler):
             "client": chosen["client"], "mode": chosen["mode"], "height": chosen["height"],
             "heights": [f["height"] for f in chosen["video"]], "codec": codec,
             "videoCodec": chosen["video"][0]["codecs"] if chosen["video"] else "",
-            "dash": dash_url, "progressive": progressive, "hls": reply.get("hls") or None,
+            "dash": dash_url, "progressive": progressive,
+            "hls": "/api/hls/%s.m3u8" % vid if reply.get("hls") and chosen["mode"] != "invidious" else (reply.get("hls") or None),
             "captions": captions, "adsBlocked": chosen.get("videoAds", 0),
         })
 
@@ -325,6 +374,129 @@ class Handler(BaseHTTPRequestHandler):
         if not (0 <= index < len(tracks)):
             return self._error("unavailable", "subtítulos no encontrados", 404)
         return self._send(200, self.bridge.yt.captions(tracks[index]["url"]), "text/vtt; charset=utf-8")
+
+    # -- the account ---------------------------------------------------------------------------------------------
+
+    def account_post(self, path, query):
+        b, yt = self.bridge, self.bridge.yt
+        if path == "/api/account/start":
+            return self._json(b.account.start())
+        if path == "/api/account/signout":
+            b.pool.submit(b.account.sign_out)
+            return self._json({"signedIn": False, "name": ""})
+        if path == "/api/rate":
+            vid, rating = _first(query, "id"), _first(query, "r", "none")
+            b.account.with_token(lambda t: yt.rate(vid, rating, t))
+            return self._json({"rating": rating})
+        if path == "/api/subscribe":
+            cid, on = _first(query, "channel"), _first(query, "on") == "1"
+            b.account.with_token(lambda t: yt.set_subscribed(cid, on, t))
+            return self._json({"subscribed": on})
+        if path == "/api/watchlater":
+            vid = _first(query, "id")
+            if not re.match(r"^[A-Za-z0-9_-]{11}$", vid):
+                raise YTError("bad", "id de video no válido")
+            b.account.with_token(lambda t: yt.watch_later(vid, t))
+            return self._json({"saved": True})
+        if path == "/api/watch":
+            return self._json(self.watch(query))
+        return self._error("unavailable", "no such endpoint", 404)
+
+    def watch(self, query):
+        """Your YouTube history: the start of a video, then the parts watched (as YouTube's TV app reports them)."""
+        b, yt = self.bridge, self.bridge.yt
+        vid, cpn = _first(query, "id"), _first(query, "cpn")
+        if not re.match(r"^[A-Za-z0-9_-]{11}$", vid) or not re.match(r"^[A-Za-z0-9_-]{8,32}$", cpn):
+            raise YTError("bad", "reporte no válido")
+        key = (vid, cpn)
+        tracking = b.tracking.get(key)
+        if tracking is None:
+            tracking = b.tracking.put(key, b.account.with_token(lambda t: yt.playback_tracking(vid, t, cpn)))
+
+        def secs(name):
+            try:
+                return "%.3f" % max(0.0, float(_first(query, name, "0")))
+            except ValueError:
+                return "0.000"
+
+        if _first(query, "event") == "start":
+            base = tracking["playback"]
+            extra = "&cmt=" + secs("t")
+        else:
+            base = tracking["watchtime"]
+            extra = "&cmt=%s&st=%s&et=%s&state=%s" % (secs("et"), secs("st"), secs("et"),
+                                                     "paused" if _first(query, "state") == "paused" else "playing")
+        if not base:
+            return {"sent": False}
+        url = base + ("&" if "?" in base else "?") + "ver=2&cpn=" + cpn + extra
+        b.account.with_token(lambda t: yt.report(url, t))
+        return {"sent": True}
+
+    # -- live streams (HLS), through the bridge: the TV's player needs CORS on every playlist and segment ----------
+
+    def _hls_rewrite(self, vid, text, base):
+        def proxied(u):
+            return "/hlsp/%s?u=%s" % (vid, urllib.parse.quote(urllib.parse.urljoin(base, u), safe=""))
+        out = []
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.startswith("#"):
+                out.append(re.sub(r'URI="([^"]+)"', lambda m: 'URI="%s"' % proxied(m.group(1)), line))
+            else:
+                out.append(proxied(stripped))
+        return "\n".join(out) + "\n"
+
+    def hls_master(self, vid):
+        url, ua = self.bridge.yt.stream_hls(vid)
+        if not url:
+            chosen = self.bridge.yt.streams(vid)
+            url, ua = (chosen["reply"].get("hls"), chosen["ua"])
+        if not url:
+            return self._error("unavailable", "este video no es una transmisión en vivo", 404)
+        reply = self.bridge.upstream.request("GET", url, {"User-Agent": ua})
+        if not reply.ok():
+            return self._error("unavailable", "YouTube respondió %d a la lista en vivo" % reply.status, 502)
+        return self._send(200, self._hls_rewrite(vid, reply.text(), url), "application/vnd.apple.mpegurl")
+
+    def hls_proxy(self, path, query):
+        vid = path[len("/hlsp/"):]
+        target = _first(query, "u")
+        host = urllib.parse.urlparse(target).hostname or ""
+        if not re.match(r"^[A-Za-z0-9_-]{11}$", vid) or not target.startswith("https://") or \
+                not host.endswith(HLS_HOSTS):
+            return self._error("bad", "dirección no permitida", 400)
+        ua = self.bridge.yt.stream_hls(vid)[1] or innertube.WEB_UA
+        if ".m3u8" in target or "/hls_playlist/" in target or "/playlist/" in target:
+            reply = self.bridge.upstream.request("GET", target, {"User-Agent": ua})
+            if not reply.ok():
+                return self._error("unavailable", "lista: HTTP %d" % reply.status, reply.status)
+            return self._send(200, self._hls_rewrite(vid, reply.text(), target), "application/vnd.apple.mpegurl")
+        headers = {"User-Agent": ua}
+        if self.headers.get("Range"):
+            headers["Range"] = self.headers["Range"]
+        try:
+            status, hdrs, body = self.bridge.upstream.open_stream(target, headers)
+        except NetworkError as err:
+            return self._error("network", str(err))
+        try:
+            self.send_response(status)
+            self._cors()
+            for name in ("content-type", "content-length", "content-range", "accept-ranges"):
+                if name in hdrs:
+                    self.send_header(name.title(), hdrs[name])
+            if "content-length" not in hdrs:
+                self.send_header("Connection", "close")
+                self.close_connection = True
+            self.end_headers()
+            while True:
+                chunk = body.read(CHUNK)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        finally:
+            body.close()
 
     # -- video bytes ---------------------------------------------------------------------------------------------
 

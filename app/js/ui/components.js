@@ -25,9 +25,8 @@
     else if (item.durationText || item.duration) thumb.appendChild(el('span.badge', { text: item.durationText || u.time(item.duration) }));
     var seen = VT.lib.progress(item.id);
     var d = item.duration || (seen && seen.duration);
-    if (seen && d && seen.t > 5) {
-      thumb.appendChild(el('div.watched', null, [el('i', { style: 'width:' + Math.min(100, Math.round(seen.t / d * 100)) + '%' })]));
-    }
+    var pct = seen && d && seen.t > 5 ? Math.round(seen.t / d * 100) : (item.watched || 0);
+    if (pct > 0) thumb.appendChild(el('div.watched', null, [el('i', { style: 'width:' + Math.min(100, pct) + '%' })]));
     var stats = [item.views, ui.when(item)].filter(function (x) { return x; }).join(' • ');
     var lines = opts.meta ? [el('div', { text: opts.meta })]
       : [item.channel ? el('div', { text: item.channel }) : null, stats ? el('div', { text: stats }) : null];
@@ -35,6 +34,23 @@
     card.vtActivate = function () {
       if (opts.onSelect) opts.onSelect(item);
       else ui.openVideo(item);
+    };
+    card.vtItem = item;
+    if (VT.dearrow) VT.dearrow.card(card, item);
+    return card;
+  };
+
+  /* a playlist, as YouTube TV draws it: the first video's picture with the count on its right side */
+  ui.playlistCard = function (item, opts) {
+    opts = opts || {};
+    var thumb = el('div.thumb', null, [picture(item.thumb),
+      el('div.pl-side', null, [el('div.n', { text: String(item.count || '').replace(/\s*videos?$/i, '') || '•' }),
+        el('div', { html: u.icon('playlist') })])]);
+    var card = el('div.card.pl', { 'data-f': true }, [el('div.stack'), thumb, el('div.title', { text: item.title }),
+      el('div.meta', null, [el('div', { text: [item.channel, 'Lista'].filter(function (x) { return x; }).join(' • ') })])]);
+    card.vtActivate = function () {
+      if (opts.onSelect) opts.onSelect(item);
+      else VT.app.open('playlist', { id: item.id, item: item });
     };
     card.vtItem = item;
     return card;
@@ -56,7 +72,9 @@
   };
 
   ui.card = function (item, opts) {
-    return item.type === 'channel' ? ui.channelCard(item, opts) : ui.videoCard(item, opts);
+    if (item.type === 'channel') return ui.channelCard(item, opts);
+    if (item.type === 'playlist') return ui.playlistCard(item, opts && opts.playlist);
+    return ui.videoCard(item, opts);
   };
 
   ui.openVideo = function (item, extra) {
@@ -217,6 +235,7 @@
     { id: 'search', label: 'Buscar', icon: 'search' },
     { id: 'home', label: 'Inicio', icon: 'home' },
     { id: 'follows', label: 'Siguiendo', icon: 'subs' },
+    { id: 'library', label: 'Biblioteca', icon: 'library' },
     { id: 'history', label: 'Historial', icon: 'history' },
     { id: 'settings', label: 'Ajustes', icon: 'settings', bottom: true }
   ];

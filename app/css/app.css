@@ -301,3 +301,100 @@ html.pointer .row-arrow { display: block; }
 .p-next.on { display: block; }
 .p-next .lbl { color: #aaa; font-size: 2.1rem; margin-bottom: 1rem; }
 .p-next .t { font-size: 2.6rem; font-weight: 500; }
+
+/* --- playlists, channel tabs, library ------------------------------------------------------------------------ */
+.card.pl { position: relative; }
+.card.pl .stack { position: absolute; left: 1.6rem; right: 1.6rem; top: -1rem; height: 2rem; border-radius: 1rem 1rem 0 0;
+  background: #3a3a3a; }
+.card.pl .pl-side { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; background: rgba(0,0,0,.78);
+  color: #fff; text-align: center; padding-top: 22%; }
+.card.pl .pl-side .n { font-size: 2.8rem; font-weight: 700; }
+.card.pl .pl-side .ico { margin: .6rem auto 0; width: 3.6rem; height: 3.6rem; }
+.card.now .thumb { box-shadow: 0 0 0 .3rem rgba(255,255,255,.55); }
+.tabs { margin-top: 3.2rem; white-space: nowrap; }
+.tab { display: inline-block; padding: 1.2rem 3.2rem; margin-right: 1.2rem; border-radius: 4rem; font-size: 2.5rem;
+  font-weight: 500; color: #aaa; background: transparent; }
+.tab.on { color: #fff; background: #272727; }
+.tab.focus { background: #f1f1f1; color: #0f0f0f; }
+.pl-head .pl-cover { display: inline-block; vertical-align: middle; width: 38.4rem; height: 21.6rem; border-radius: 1.6rem;
+  overflow: hidden; background: #272727; }
+.pl-head .pl-cover img { width: 100%; height: 100%; object-fit: cover; }
+.pl-head .btn .ico { display: inline-block; vertical-align: middle; width: 3rem; height: 3rem; margin: -.4rem 1rem 0 -.6rem; }
+
+/* --- account ------------------------------------------------------------------------------------------------- */
+.signin .steps { margin: 2.4rem 0 1.6rem 3.6rem; font-size: 2.7rem; line-height: 4.4rem; }
+.signin .code { display: inline-block; margin: 1.6rem 0 2.4rem; padding: 1.6rem 4rem; border-radius: 1.6rem;
+  font-size: 6.4rem; font-weight: 700; letter-spacing: .5rem; font-family: "DejaVu Sans Mono", monospace;
+  background: #3ea6ff; color: #0f0f0f; }
+.signin .wait { color: #aaa; font-size: 2.2rem; margin-bottom: 2.8rem; }
+.signin .spinner.inline { margin: 4rem auto; }
+
+/* --- player extras ------------------------------------------------------------------------------------------- */
+.pbtn.p-like.bare { padding: 0; min-width: 8rem; }
+.pbtn.p-like.bare .ico { margin: 2rem auto 0; display: block; width: 4rem; height: 4rem; }
+.pbtn.p-like.on { color: #3ea6ff; }
+.pbtn.p-like.on.focus { color: #0f0f0f; }
+.live-dot { display: inline-block; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: #888; margin-right: 1rem;
+  vertical-align: .1rem; }
+.live-dot.at { background: #ff0033; }
+.player.live .p-times .dur { font-weight: 700; color: #fff; }
+
+/* --- appearance: light theme --------------------------------------------------------------------------------- */
+html.t-light, html.t-light body { background: #f9f9f9; color: #0f0f0f; }
+html.t-light #splash, html.t-light .rail, html.t-light .search-pane { background: #f9f9f9; }
+html.t-light .rail.open { box-shadow: 2rem 0 6rem rgba(0,0,0,.18); }
+html.t-light .rail-scrim { background: rgba(255,255,255,.55); }
+html.t-light .rail-item { color: #606060; }
+html.t-light .rail-item.active { color: #0f0f0f; }
+html.t-light .rail-item.active::after { background: #0f0f0f; }
+html.t-light .rail-item.focus, html.t-light .btn.focus, html.t-light .set-row.focus, html.t-light .opt.focus,
+html.t-light .sugg.focus, html.t-light .kbd .key.focus, html.t-light .tab.focus { background: #0f0f0f; color: #fff; }
+html.t-light .rail-item.focus::after { background: #fff; }
+html.t-light .page-head p, html.t-light .row-msg, html.t-light .card .meta, html.t-light .ch-card .meta,
+html.t-light .empty, html.t-light .ch-head .sub, html.t-light .set-section, html.t-light .set-row .lbl small,
+html.t-light .splash-msg, html.t-light .opt .hint, html.t-light .signin .wait, html.t-light .tab { color: #606060; }
+html.t-light .row-title, html.t-light .card .title, html.t-light .ch-card .title, html.t-light .card.focus .title { color: #0f0f0f; }
+html.t-light .row-arrow { color: #0f0f0f; }
+html.t-light .row-arrow.prev { background: linear-gradient(90deg, rgba(249,249,249,.95), rgba(249,249,249,0)); }
+html.t-light .row-arrow.next { background: linear-gradient(270deg, rgba(249,249,249,.95), rgba(249,249,249,0)); }
+html.t-light .card .thumb, html.t-light .ch-card .avatar, html.t-light .pl-head .pl-cover { background: #e5e5e5; }
+html.t-light .card.pl .stack { background: #c8c8c8; }
+html.t-light .card.focus .thumb, html.t-light .ch-card.focus .avatar { box-shadow: 0 0 0 .5rem #0f0f0f; }
+html.t-light .card.skel .thumb, html.t-light .card.skel .title { background: #e8e8e8; }
+html.t-light .card.skel .meta { background: #eeeeee; }
+html.t-light .btn, html.t-light .tab.on, html.t-light .search-query { background: #e5e5e5; color: #0f0f0f; }
+html.t-light .btn.primary { background: #0f0f0f; color: #fff; }
+html.t-light .set-row { background: #efefef; }
+html.t-light .set-row .val { color: #333; }
+html.t-light .set-row.focus .val, html.t-light .set-row.focus .lbl small, html.t-light .set-row.focus .val .chev,
+html.t-light .opt.focus .check, html.t-light .opt.focus .hint { color: #ddd; }
+html.t-light .sugg { color: #333; }
+html.t-light .kbd .key { background: #e5e5e5; color: #0f0f0f; }
+html.t-light .overlay { background: rgba(0,0,0,.35); }
+html.t-light .panel, html.t-light .dialog { background: #fff; color: #0f0f0f; box-shadow: 0 2rem 8rem rgba(0,0,0,.25); }
+html.t-light .dialog p, html.t-light .message p { color: #333; }
+html.t-light .dialog .kbd .key { background: #ececec; }
+html.t-light .prompt-value { background: #f2f2f2; }
+html.t-light .toast { background: #0f0f0f; color: #fff; }
+html.t-light .spinner { border-color: rgba(0,0,0,.12); border-top-color: #0f0f0f; }
+html.t-light .player .spinner { border-color: rgba(255,255,255,.18); border-top-color: #fff; }
+html.t-light .player .panel { background: #fff; }
+
+/* --- appearance: pure black ---------------------------------------------------------------------------------- */
+html.t-black, html.t-black body, html.t-black #splash, html.t-black .rail, html.t-black .search-pane { background: #000; }
+html.t-black .set-row, html.t-black .kbd .key, html.t-black .card .thumb { background: #121212; }
+html.t-black .btn, html.t-black .tab.on, html.t-black .search-query { background: #1a1a1a; }
+html.t-black .panel, html.t-black .dialog { background: #121212; }
+html.t-black .card.skel .thumb, html.t-black .card.skel .title, html.t-black .card.skel .meta { background: #111; }
+html.t-black .row-arrow.prev { background: linear-gradient(90deg, rgba(0,0,0,.95), rgba(0,0,0,0)); }
+html.t-black .row-arrow.next { background: linear-gradient(270deg, rgba(0,0,0,.95), rgba(0,0,0,0)); }
+html.t-black .prompt-value { background: #000; }
+
+/* --- appearance: square corners, no animations --------------------------------------------------------------- */
+html.square .card, html.square .card .thumb, html.square .btn, html.square .tab, html.square .set-row, html.square .opt,
+html.square .dialog, html.square .rail-item, html.square .pbtn, html.square .p-back, html.square .p-pill,
+html.square .chap-card, html.square .search-query, html.square .sugg, html.square .kbd .key, html.square .toast,
+html.square .pl-head .pl-cover, html.square .p-next, html.square .signin .code { border-radius: .4rem; }
+html.square .bar, html.square .bar .played, html.square .bar .buf { border-radius: 0; }
+html.no-anim *, html.no-anim *::after { -webkit-transition: none !important; transition: none !important; }
+html.no-anim .search-query .caret { -webkit-animation: none; animation: none; }

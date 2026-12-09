@@ -57,6 +57,48 @@
       };
     }
 
+    /* signed in: your subscriptions, then the shelves YouTube's TV app shows you (recommended, live, lists...) */
+    function accountRows() {
+      var subs = VT.ui.row('Suscripciones');
+      page.appendChild(subs.el);
+      subs.loading();
+      var shelves = el('div');
+      page.appendChild(shelves);
+      var holders = [];
+      for (var i = 0; i < 3; i++) {
+        var r = VT.ui.row(i ? '' : 'Recomendados');
+        r.loading();
+        shelves.appendChild(r.el);
+        holders.push(r);
+      }
+      return [function () {
+        return VT.api.accountFeed('FEsubscriptions').then(function (p) {
+          if (!alive) return;
+          subs.set(p.items.slice(0, 24));
+          claimFocus();
+        }, function (err) { if (alive) subs.message('No se pudieron cargar: ' + err.message); });
+      }, function () {
+        return VT.api.accountFeed('FEwhat_to_watch').then(function (p) {
+          if (!alive) return;
+          u.empty(shelves);
+          var list = (p.shelves && p.shelves.length) ? p.shelves : [{ title: 'Recomendados', items: p.items }];
+          list.slice(0, 10).forEach(function (sh) {
+            var items = sh.items.filter(function (it) { return !it.short || !VT.settings.get('hideShorts'); });
+            if (!items.length) return;
+            var r = VT.ui.row(sh.title || 'Para ti');
+            shelves.appendChild(r.el);
+            r.set(items.slice(0, 24));
+          });
+          claimFocus();
+          VT.nav.refresh();
+        }, function (err) {
+          if (!alive) return;
+          holders[0].message('No se pudieron cargar las recomendaciones: ' + err.message);
+          holders.slice(1).forEach(function (h) { u.remove(h.el); });
+        });
+      }];
+    }
+
     function topicRow(topic) {
       var row = VT.ui.row(topic);
       page.appendChild(row.el);
@@ -87,10 +129,12 @@
       u.empty(page);
       if (!VT.api.ready()) { setupMessage(); return; }
       continueRow();
-      var jobs = [];
+      var jobs = VT.api.signedIn() ? accountRows() : [];
       var feed = feedRow();
       if (feed) jobs.push(feed);
-      (VT.settings.get('homeTopics') || []).forEach(function (t) { if (t) jobs.push(topicRow(t)); });
+      if (!VT.api.signedIn()) {
+        (VT.settings.get('homeTopics') || []).forEach(function (t) { if (t) jobs.push(topicRow(t)); });
+      }
       run(jobs, 2).then(function () { if (alive) VT.nav.refresh(); });
     }
 

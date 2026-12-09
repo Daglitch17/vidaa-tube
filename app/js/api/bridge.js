@@ -26,8 +26,8 @@
       .then(function (r) { return r.suggestions || []; });
   };
 
-  Bridge.prototype.channel = function (id, cont) {
-    return u.getJSON(this.url('/api/channel', { id: id, cont: cont }));
+  Bridge.prototype.channel = function (id, cont, tab) {
+    return u.getJSON(this.url('/api/channel', { id: id, cont: cont, tab: tab && tab !== 'videos' ? tab : null }));
   };
 
   Bridge.prototype.next = function (id) { return u.getJSON(this.url('/api/next', { id: id })); };
@@ -45,6 +45,7 @@
       { timeout: 45000 }).then(function (info) {
       info.dash = self.abs(info.dash);
       info.progressive = self.abs(info.progressive);
+      info.hls = self.abs(info.hls);
       (info.captions || []).forEach(function (c) { c.url = self.abs(c.url); });
       return info;
     });
@@ -60,6 +61,34 @@
   };
 
   Bridge.prototype.logUrl = function () { return this.url('/__log'); };
+
+  /* ---- your YouTube account (signed in on the bridge: the TV never holds the token) ---- */
+  Bridge.prototype.post = function (path, params, timeout) {
+    return u.http('POST', this.url(path, params), { timeout: timeout || 20000 });
+  };
+  Bridge.prototype.account = function () { return u.getJSON(this.url('/api/account'), { timeout: 5000 }); };
+  Bridge.prototype.accountStart = function () { return this.post('/api/account/start'); };
+  Bridge.prototype.accountPoll = function () { return u.getJSON(this.url('/api/account/poll')); };
+  Bridge.prototype.signOut = function () { return this.post('/api/account/signout'); };
+  Bridge.prototype.accountFeed = function (id, cont) {
+    return u.getJSON(this.url('/api/feed/account', { id: id, cont: cont }), { timeout: 30000 });
+  };
+  Bridge.prototype.playlist = function (id, cont) {
+    return u.getJSON(this.url('/api/playlist', { id: id, cont: cont }), { timeout: 30000 });
+  };
+  Bridge.prototype.state = function (id) { return u.getJSON(this.url('/api/state', { id: id })); };
+  Bridge.prototype.rate = function (id, rating) { return this.post('/api/rate', { id: id, r: rating }); };
+  Bridge.prototype.subscribe = function (channelId, on) {
+    return this.post('/api/subscribe', { channel: channelId, on: on ? 1 : 0 });
+  };
+  Bridge.prototype.watchLater = function (id) { return this.post('/api/watchlater', { id: id }); };
+  Bridge.prototype.watch = function (params) { return this.post('/api/watch', params, 15000); };
+
+  /* ---- Return YouTube Dislike and DeArrow, asked by the bridge ---- */
+  Bridge.prototype.votes = function (id) { return u.getJSON(this.url('/api/votes', { id: id }), { timeout: 8000 }); };
+  Bridge.prototype.branding = function (ids) {
+    return u.getJSON(this.url('/api/branding', { ids: ids.join(',') }), { timeout: 15000 });
+  };
 
   VT.BridgeBackend = Bridge;
 })();

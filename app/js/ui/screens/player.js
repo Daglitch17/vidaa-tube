@@ -6,7 +6,9 @@
    Controls shown:   the bar has the focus: ◀ ▶ seek (faster the longer you hold), OK pause/play · ▼ the buttons
                      (−10 s, pause, +10 s, subtitles, speed, quality, more) · ▼ again: more videos and chapters ·
                      ▲ the Back button at the top · Back hides the controls.
-   Anywhere:         ≡ (menu key, if the TV hands it over) opens the options · digits 0–9 jump to 0–90 %. */
+   Anywhere:         ≡ (menu key, if the TV hands it over) opens the options · digits 0–9 jump to 0–90 %.
+   Extras:           Me gusta / No me gusta (with Return YouTube Dislike's counts), your YouTube history when signed in,
+                     the next video of a playlist, live streams (HLS). */
 (function () {
   'use strict';
   var VT = window.VT;
@@ -18,6 +20,14 @@
   var SEEK_COMMIT_MS = 700;
   var UNDO_MS = 6000;
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  var REPORT_MS = 30000;            // how often the part watched goes to your YouTube history
+
+  /* a client playback nonce, as YouTube's players make one per playback */
+  function cpn() {
+    var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', out = '';
+    for (var i = 0; i < 16; i++) out += abc.charAt(Math.floor(Math.random() * 64));
+    return out;
+  }
 
   function button(icon, tip, cls) {
     var b = el('div.pbtn' + (cls ? '.' + cls : ''), { 'data-f': true, html: u.icon(icon) });
@@ -28,6 +38,7 @@
   VT.screens.player = function (params) {
     var id = params.id;
     var item = params.item || { id: id, title: '' };
+    var queue = params.queue || null;       // {id, title, items, index, shuffled}
 
     // ---- the page ----------------------------------------------------------------------------------------------
     var video = el('video', { preload: 'auto', playsinline: true });
@@ -37,7 +48,8 @@
 
     var backBtn = el('div.p-back', { 'data-f': true, html: u.icon('back') + 'Volver' });
     var avatar = el('div.p-avatar');
-    var title = el('div.p-title', { text: item.title || '' });
+    var daTitle = item.dearrowTitle || '';
+    var title = el('div.p-title', { text: daTitle || item.title || '' });
     var subline = el('div.p-sub', { text: item.channel || '' });
     var info = el('div.p-info', null, [avatar, el('div.p-titles', null, [title, subline])]);
     var buf = el('div.buf'), played = el('div.played'), knob = el('div.knob'), target = el('div.target');
@@ -51,6 +63,10 @@
     var playBtn = button('pause', 'Pausa');
     playBtn.id = 'p-play';
     var forwardBtn = button('forward', 'Adelantar 10 s');
+    var likeBtn = el('div.pbtn.text.p-like', { 'data-f': true, html: u.icon('like') + '<span class="v"></span>' });
+    likeBtn.appendChild(el('span.tip', { text: 'Me gusta' }));
+    var dislikeBtn = el('div.pbtn.text.p-like', { 'data-f': true, html: u.icon('dislike') + '<span class="v"></span>' });
+    dislikeBtn.appendChild(el('span.tip', { text: 'No me gusta' }));
     var moreBtn = button('more', 'Más opciones', 'right');
     var qualityBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('hd') + '<span class="v">Auto</span>' });
     qualityBtn.appendChild(el('span.tip', { text: 'Calidad' }));
@@ -60,8 +76,8 @@
     ccBtn.appendChild(el('span.tip', { text: 'Subtítulos' }));
     // floated right: the first in the DOM is the rightmost
     var buttons = el('div.p-buttons', { 'data-group': true },
-      [rewindBtn, playBtn, forwardBtn, moreBtn, qualityBtn, speedBtn, ccBtn]);
-    var moreHint = el('div.p-more', { 'data-f': true, html: 'Más videos ' + u.icon('down') });
+      [rewindBtn, playBtn, forwardBtn, likeBtn, dislikeBtn, moreBtn, qualityBtn, speedBtn, ccBtn]);
+    var moreHint = el('div.p-more', { 'data-f': true, html: (queue ? 'Lista y más videos ' : 'Más videos ') + u.icon('down') });
     var bottom = el('div.p-bottom', null, [info, scrub, times, buttons, moreHint]);
     var uiBox = el('div.p-ui', null, [el('div.p-shade-top'), el('div.p-shade-bottom'), backBtn, bottom]);
 
@@ -81,6 +97,8 @@
     var seekTo = null, seekTimer = null, seekCount = 0, seekLast = 0;
     var retries = 0, subTrack = -1, speed = 1;
     var pillKind = '', skipSeg = null, highlightSeg = null, undoUntil = 0, undoTimer = null;
+    var votes = null, state = null;          // {likes, dislikes} from Return YouTube Dislike; your rating
+    var report = { cpn: cpn(), started: false, from: 0, last: 0, timer: null };
 
     function isTop() { var t = VT.nav.top(); return !!t && t.root === root; }
 
@@ -196,8 +214,17 @@
     function drawUI() {
       var d = engine.duration(), t = seekTo !== null ? seekTo : engine.time();
       var pct = d ? u.clamp(t / d * 100, 0, 100) : 0;
-      nowText.textContent = u.time(t);
-      durText.textContent = u.time(d);
+      var live = engine.isLive();
+      if (live) {
+        var r = engine.range(), span = Math.max(1, r.end - r.start), behind = Math.max(0, r.end - t);
+        pct = u.clamp((t - r.start) / span * 100, 0, 100);
+        nowText.textContent = behind < 15 ? '' : '−' + u.time(behind);
+        durText.innerHTML = '<span class="live-dot' + (behind < 15 ? ' at' : '') + '"></span>EN VIVO';
+      } else {
+        nowText.textContent = u.time(t);
+        durText.textContent = u.time(d);
+      }
+      root.classList[live ? 'add' : 'remove']('live');
       played.style.width = pct + '%';
       knob.style.left = pct + '%';
       buf.style.width = (d ? u.clamp(engine.bufferedEnd() / d * 100, 0, 100) : 0) + '%';
@@ -206,7 +233,7 @@
       if (seekTo !== null) {
         target.className = 'target on';
         target.style.left = pct + '%';
-        target.textContent = u.time(seekTo);
+        target.textContent = live ? '−' + u.time(Math.max(0, engine.range().end - seekTo)) : u.time(seekTo);
       } else {
         target.className = 'target';
       }
@@ -250,7 +277,12 @@
       var step = seekCount < 4 ? 10 : (seekCount < 12 ? 30 : 60);
       var base = seekTo !== null ? seekTo : engine.time();
       var d = engine.duration();
-      seekTo = u.clamp(base + dir * step, 0, d ? d - 1 : base + dir * step);
+      if (engine.isLive()) {
+        var r = engine.range();
+        seekTo = u.clamp(base + dir * step, r.start, r.end);
+      } else {
+        seekTo = u.clamp(base + dir * step, 0, d ? d - 1 : base + dir * step);
+      }
       drawUI();
       bump();
       if (seekTimer) clearTimeout(seekTimer);
@@ -265,6 +297,12 @@
       drawUI();
     }
     function jumpTo(fraction) {
+      if (engine.isLive()) {
+        var r = engine.range();
+        engine.seek(r.start + (r.end - r.start) * fraction);
+        showUI(true);
+        return;
+      }
       var d = engine.duration();
       if (!d) return;
       engine.seek(d * fraction);
@@ -279,6 +317,72 @@
         if (dir < 0 && chs[i].start < t - 3) goal = chs[i];
       }
       if (goal) { engine.seek(goal.start); VT.ui.toast('Capítulo: <b>' + u.esc(goal.title) + '</b>'); showUI(); }
+    }
+
+    // ---- Me gusta / No me gusta (counts from Return YouTube Dislike; rating with your account) ------------------
+    function drawLikes() {
+      var rating = state ? state.rating : 'none';
+      likeBtn.querySelector('.v').textContent = votes ? u.count(Math.max(0, votes.likes)) : '';
+      dislikeBtn.querySelector('.v').textContent = votes ? u.count(Math.max(0, votes.dislikes)) : '';
+      likeBtn.classList[rating === 'like' ? 'add' : 'remove']('on');
+      dislikeBtn.classList[rating === 'dislike' ? 'add' : 'remove']('on');
+      likeBtn.classList[votes ? 'remove' : 'add']('bare');
+      dislikeBtn.classList[votes ? 'remove' : 'add']('bare');
+    }
+    function setRating(from, to) {
+      state = state || { rating: 'none' };
+      if (votes) {
+        if (from === 'like') votes.likes--;
+        if (from === 'dislike') votes.dislikes--;
+        if (to === 'like') votes.likes++;
+        if (to === 'dislike') votes.dislikes++;
+      }
+      state.rating = to;
+      drawLikes();
+    }
+    function rate(r) {
+      bump();
+      if (!VT.api.signedIn()) {
+        VT.ui.toast(VT.api.canAccount() ? 'Inicia sesión en <b>Ajustes › Cuenta de YouTube</b> para calificar videos'
+          : 'Calificar videos necesita el puente y tu cuenta de YouTube');
+        return;
+      }
+      var old = state ? state.rating : 'none';
+      var to = old === r ? 'none' : r;
+      setRating(old, to);
+      VT.api.rate(id, to).then(function () {
+        VT.ui.toast(to === 'like' ? 'Te gusta este video' : (to === 'dislike' ? 'No te gusta este video' : 'Calificación quitada'));
+      }, function (err) {
+        setRating(to, old);
+        VT.ui.toast('No se pudo calificar: ' + u.esc(err.message));
+      });
+    }
+    likeBtn.vtActivate = function () { rate('like'); };
+    dislikeBtn.vtActivate = function () { rate('dislike'); };
+    drawLikes();
+
+    // ---- your YouTube history: the start, then the parts watched, as YouTube's own players report them ------------
+    function reporting() {
+      return VT.api.signedIn() && S.get('ytHistory') && meta && !meta.live && !failed;
+    }
+    function sendWatch(upTo) {
+      if (!report.started || !reporting()) return;
+      var et = upTo != null ? upTo : engine.time();
+      if (et <= report.from + 0.5) return;
+      VT.api.watch({ id: id, cpn: report.cpn, st: report.from.toFixed(3), et: et.toFixed(3),
+                     state: engine.paused() ? 'paused' : 'playing' }).catch(function (err) {
+        VT.log.warn('historial de YouTube:', err.message);
+      });
+      report.from = et;
+    }
+    function startReport() {
+      if (report.started || !reporting()) return;
+      report.started = true;
+      report.from = report.last = engine.time();
+      VT.api.watch({ id: id, cpn: report.cpn, event: 'start', t: report.from.toFixed(3) }).catch(function (err) {
+        VT.log.warn('historial de YouTube:', err.message);
+      });
+      report.timer = setInterval(function () { if (!engine.paused()) sendWatch(); }, REPORT_MS);
     }
 
     // ---- the buttons ---------------------------------------------------------------------------------------------
@@ -347,14 +451,38 @@
           statsOn = !statsOn; stats.className = 'p-stats' + (statsOn ? ' on' : ''); if (statsOn) drawStats();
         } }
       ];
+      if (engine.isLive()) {
+        items.unshift({ label: 'Ir al momento en vivo', onSelect: function () { engine.goLive(); showUI(true); } });
+      }
+      if (queue) {
+        var nextUp = queue.items[queue.index + 1];
+        items.unshift({ label: 'Ver la lista', hint: (queue.index + 1) + ' de ' + queue.items.length, onSelect: openPanel });
+        if (nextUp) items.unshift({ label: 'Siguiente de la lista', hint: nextUp.title, onSelect: function () { goQueue(queue.index + 1); } });
+      }
+      if (VT.api.signedIn()) {
+        items.push({ label: 'Guardar en Ver más tarde', onSelect: function () {
+          VT.api.watchLater(id).then(function () { VT.ui.toast('Guardado en <b>Ver más tarde</b>'); },
+            function (err) { VT.ui.toast('No se pudo guardar: ' + u.esc(err.message)); });
+        } });
+      }
       var cid = meta.channelId || item.channelId;
+      if (cid && VT.api.signedIn() && state && state.subscribed !== null && state.subscribed !== undefined) {
+        var subscribed = state.subscribed;
+        items.push({ label: subscribed ? 'Cancelar suscripción en YouTube' : 'Suscribirse en YouTube', hint: meta.channel,
+          onSelect: function () {
+            VT.api.subscribe(state.channelId || cid, !subscribed).then(function () {
+              state.subscribed = !subscribed;
+              VT.ui.toast(subscribed ? 'Suscripción cancelada' : 'Te suscribiste a <b>' + u.esc(meta.channel) + '</b>');
+            }, function (err) { VT.ui.toast('No se pudo: ' + u.esc(err.message)); });
+          } });
+      }
       if (cid) {
         items.push({ label: 'Ir al canal', hint: meta.channel, onSelect: function () {
           save();
           VT.app.open('channel', { id: cid, title: meta.channel, thumb: next && next.owner ? next.owner.thumb : '' });
         } });
         var following = VT.lib.isFollowing(cid);
-        items.push({ label: following ? 'Dejar de seguir el canal' : 'Seguir el canal', hint: meta.channel, onSelect: function () {
+        items.push({ label: following ? 'Dejar de seguir en esta TV' : 'Seguir en esta TV', hint: meta.channel, onSelect: function () {
           if (following) VT.lib.unfollow(cid);
           else VT.lib.follow({ id: cid, title: meta.channel, thumb: next && next.owner ? next.owner.thumb : '' });
           VT.ui.toast(following ? 'Dejaste de seguir a <b>' + u.esc(meta.channel) + '</b>' : 'Ahora sigues a <b>' + u.esc(meta.channel) + '</b>');
@@ -380,6 +508,18 @@
         });
         panel.appendChild(crow.el);
       }
+      if (queue) {
+        var qrow = VT.ui.row((queue.shuffled ? 'Lista (aleatoria): ' : 'Lista: ') + (queue.title || '') +
+          ' · ' + (queue.index + 1) + ' de ' + queue.items.length);
+        queue.items.forEach(function (v, i) {
+          var card = VT.ui.videoCard(v, { onSelect: function () { goQueue(i); } });
+          if (i === queue.index) card.className += ' now';
+          qrow.add(card);
+          if (i === queue.index + 1 && !first) first = card;
+        });
+        panel.appendChild(qrow.el);
+        if (!first) first = qrow.track.querySelector('[data-f]');
+      }
       var rrow = VT.ui.row('Más videos', { card: { onSelect: function (v) { playOther(v); } } });
       rrow.set(next.related.slice(0, 20));
       panel.appendChild(rrow.el);
@@ -400,23 +540,32 @@
       save();
       VT.app.replace('player', { id: v.id, item: v });
     }
+    function goQueue(i) {
+      var v = queue && queue.items[i];
+      if (!v) return;
+      save();
+      VT.app.replace('player', { id: v.id, item: v, queue: u.assign({}, queue, { index: i }) });
+    }
 
     // ---- the end -------------------------------------------------------------------------------------------
     function onEnded() {
       save(true);
-      var up = next && next.related && next.related.filter(function (v) { return !v.live; })[0];
-      if (!S.get('autoplay') || !up) { showUI(true); return; }
+      sendWatch();
+      var inList = queue && queue.items[queue.index + 1];
+      var up = inList || (next && next.related && next.related.filter(function (v) { return !v.live; })[0]);
+      if (!up || (!inList && !S.get('autoplay'))) { showUI(true); return; }
       var left = 6;
       function draw() {
-        nextBox.innerHTML = '<div class="lbl">Siguiente en ' + left + ' s · OK para verlo ya · Atrás para quedarte</div>' +
-          '<div class="t">' + u.esc(up.title) + '</div>';
+        nextBox.innerHTML = '<div class="lbl">' + (inList ? 'Siguiente en la lista' : 'Siguiente') + ' en ' + left +
+          ' s · OK para verlo ya · Atrás para quedarte</div><div class="t">' + u.esc(up.dearrowTitle || up.title) + '</div>';
       }
       draw();
       nextBox.className = 'p-next on';
       nextBox.vtUp = up;
+      nextBox.vtGo = inList ? function () { goQueue(queue.index + 1); } : function () { playOther(up); };
       nextTimer = setInterval(function () {
         left--;
-        if (left <= 0) { cancelNext(); playOther(up); } else draw();
+        if (left <= 0) { var go = nextBox.vtGo; cancelNext(); go(); } else draw();
       }, 1000);
     }
     function cancelNext() {
@@ -455,7 +604,7 @@
       VT.api.video(id, { maxHeight: S.get('maxHeight'), codec: S.get('codec'), fresh: fresh }).then(function (m) {
         if (!alive) return;
         meta = m;
-        title.textContent = m.title || item.title;
+        title.textContent = daTitle || m.title || item.title;
         subline.textContent = m.channel || item.channel || '';
         var startAt = at || params.t || 0;
         var seen = VT.lib.progress(id);
@@ -504,7 +653,22 @@
         subline.textContent = extra.join(' • ');
         drawMarks();
       }, function (err) { VT.log.warn('relacionados:', err.message); next = { related: [], chapters: [] }; });
-      if (S.get('sbEnabled')) loadSegments();
+      if (S.get('sbEnabled') && !item.live) loadSegments();
+      if (S.get('ryd')) {
+        VT.api.votes(id).then(function (v) {
+          if (!alive || !v) return;
+          votes = { likes: v.likes || 0, dislikes: v.dislikes || 0 };
+          if (state && state.rating === 'like' && !votes.likes) votes.likes = 1;
+          drawLikes();
+        }, function (err) { VT.log.warn('return youtube dislike:', err.message); });
+      }
+      if (VT.api.signedIn()) {
+        VT.api.state(id).then(function (st) { if (alive) { state = st; drawLikes(); } },
+          function (err) { VT.log.warn('estado del video:', err.message); });
+      }
+      if (!daTitle) {
+        VT.dearrow.title(id).then(function (t) { if (alive && t) { daTitle = t; title.textContent = t; } });
+      }
     }
 
     // ---- subtitles ---------------------------------------------------------------------------------------------
@@ -527,8 +691,11 @@
 
     // ---- the video element -----------------------------------------------------------------------------------
     video.addEventListener('waiting', function () { if (!failed) spinner.className = 'spinner p-spinner on'; });
-    video.addEventListener('playing', function () { spinner.className = 'spinner p-spinner'; drawUI(); });
-    video.addEventListener('pause', function () { if (!failed && isTop()) showUI(false); });
+    video.addEventListener('playing', function () { spinner.className = 'spinner p-spinner'; drawUI(); startReport(); });
+    video.addEventListener('pause', function () { sendWatch(); if (!failed && isTop()) showUI(false); });
+    video.addEventListener('seeking', function () {
+      if (report.started) { sendWatch(report.last); report.from = engine.time(); }
+    });
     video.addEventListener('play', function () { cancelNext(); drawUI(); });
     video.addEventListener('seeked', function () { sb.update(); });
     video.addEventListener('ended', onEnded);
@@ -556,7 +723,7 @@
     function onKey(name, e) {
       if (failed) return false;                                    // the error's buttons; Back leaves
       if (nextTimer) {
-        if (name === 'enter') { playOther(cancelNext()); return true; }
+        if (name === 'enter') { var go = nextBox.vtGo; cancelNext(); go(); return true; }
         if (name === 'back') { cancelNext(); showUI(true); return true; }
       }
       switch (name) {                                              // keys other remotes have
@@ -620,6 +787,7 @@
           if (subs.cues.length) subs.render(engine.time());
           if (uiOn) drawUI();
           if (pillKind === 'undo' && Date.now() > undoUntil) drawPill();
+          if (!video.seeking) report.last = engine.time();
         }, 150);
         saveTimer = setInterval(function () { if (!engine.paused()) save(); }, 5000);
       },
@@ -631,6 +799,8 @@
       },
       destroy: function () {
         save();
+        sendWatch(report.last);
+        if (report.timer) clearInterval(report.timer);
         alive = false;
         clearInterval(tick);
         clearInterval(saveTimer);

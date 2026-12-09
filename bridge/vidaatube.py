@@ -29,6 +29,8 @@ def main(argv=None):
     parser.add_argument("--invidious", default="", help="instancia de Invidious de respaldo, p. ej. https://...")
     parser.add_argument("--logs", default=os.path.join(os.path.dirname(HERE), "logs"),
                         help="carpeta para los registros de la TV")
+    parser.add_argument("--cuenta", default=os.path.join(os.path.dirname(HERE), "cuenta.json"),
+                        help="dónde guardar la sesión de YouTube (cuenta.json)")
     parser.add_argument("--mock", action="store_true", help="modo demo sin internet (datos y videos de prueba)")
     parser.add_argument("--quiet", action="store_true", help="no imprimir registros")
     args = parser.parse_args(argv)
@@ -39,8 +41,9 @@ def main(argv=None):
     else:
         upstream = Upstream()
 
+    account_path = os.path.join(os.path.dirname(HERE), ".mock-media", "cuenta.json") if args.mock else args.cuenta
     bridge = server.Bridge(upstream, args.app, hl=args.hl, gl=args.gl, invidious=args.invidious,
-                           log_dir=args.logs, quiet=args.quiet, mock=args.mock)
+                           log_dir=args.logs, quiet=args.quiet, mock=args.mock, account_path=account_path)
     try:
         httpd = server.make_server(bridge, args.host, args.port)
     except OSError as err:

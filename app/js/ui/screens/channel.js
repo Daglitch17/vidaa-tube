@@ -15,7 +15,15 @@
     var title = el('h1', { text: params.title || '' });
     var sub = el('div.sub');
     var follow = el('div.btn.primary', { 'data-f': true });
-    var head = el('div.ch-head', null, [avatar, el('div.info', null, [title, sub, follow])]);
+    var TABS = [['videos', 'Videos'], ['live', 'En vivo'], ['playlists', 'Listas']];
+    var tab = 'videos';
+    var tabs = el('div.tabs', { 'data-group': true }, TABS.map(function (t) {
+      var b = el('div.tab' + (t[0] === tab ? '.on' : ''), { 'data-f': true, text: t[1] });
+      b.vtActivate = function () { switchTab(t[0]); };
+      b.vtTab = t[0];
+      return b;
+    }));
+    var head = el('div.ch-head', null, [avatar, el('div.info', null, [title, sub, follow]), tabs]);
     var grid = VT.ui.grid({ onFocusIndex: function (i) { if (i >= grid.count - 8) more(); } });
     var status = el('div', { style: 'position:relative' });
     var page = el('div.page.full', { 'data-scrollmode': 'top', 'data-pad': '4' }, [back, head, status, grid.el]);
@@ -41,14 +49,30 @@
     drawFollow();
 
     function fill(items) {
-      grid.append(items.map(function (v) { v.channel = v.channel || channel.title; v.channelId = id; return v; }));
+      grid.append(items.map(function (v) {
+        if (v.type === 'video') { v.channel = v.channel || channel.title; v.channelId = id; }
+        return v;
+      }));
+    }
+
+    function switchTab(name) {
+      if (name === tab && !loading) return;
+      tab = name;
+      Array.prototype.forEach.call(tabs.children, function (b) {
+        b.className = 'tab' + (b.vtTab === tab ? ' on' : '') + (VT.nav.current() === b ? ' focus' : '');
+      });
+      grid.clear();
+      cont = null;
+      u.empty(status);
+      load();
     }
 
     function load() {
       status.appendChild(VT.ui.spinner(true));
       loading = true;
-      VT.api.channel(id).then(function (p) {
-        if (!alive) return;
+      var asked = tab;
+      VT.api.channel(id, null, tab).then(function (p) {
+        if (!alive || asked !== tab) return;
         loading = false;
         u.empty(status);
         var c = p.channel || {};
@@ -59,10 +83,13 @@
         if (c.thumb) { u.empty(avatar); avatar.appendChild(VT.ui.picture(c.thumb)); }
         if (VT.lib.isFollowing(id)) VT.lib.follow(channel);   // keep its name and picture current
         cont = p.cont;
-        if (!p.items.length) status.appendChild(el('div.empty', { text: 'Este canal no tiene videos.' }));
+        if (!p.items.length) {
+          status.appendChild(el('div.empty', { text: tab === 'playlists' ? 'Este canal no tiene listas públicas.'
+            : (tab === 'live' ? 'Este canal no tiene transmisiones.' : 'Este canal no tiene videos.') }));
+        }
         fill(p.items);
       }, function (err) {
-        if (!alive) return;
+        if (!alive || asked !== tab) return;
         loading = false;
         u.empty(status);
         status.appendChild(el('div.empty', { text: 'No se pudo abrir el canal: ' + err.message }));
@@ -72,8 +99,9 @@
     function more() {
       if (!cont || loading) return;
       loading = true;
-      VT.api.channel(id, cont).then(function (p) {
-        if (!alive) return;
+      var asked = tab;
+      VT.api.channel(id, cont, tab).then(function (p) {
+        if (!alive || asked !== tab) return;
         loading = false;
         cont = p.cont;
         fill(p.items);

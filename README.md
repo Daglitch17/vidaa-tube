@@ -15,6 +15,17 @@ Si no carga, abre el puerto: `sudo ufw allow 8787/tcp`.
 
 Deja la terminal abierta mientras uses la app. Para probarla sin YouTube: `python bridge/vidaatube.py --mock`.
 
+## Funciones
+
+- Sin anuncios y con SponsorBlock.
+- Tu cuenta de YouTube (opcional): suscripciones, recomendaciones, Ver más tarde, tus listas, Me gusta e historial.
+  En **Ajustes → Cuenta de YouTube** la TV muestra un código que escribes en `youtube.com/activate` desde tu teléfono.
+  La sesión se guarda en tu computadora (`cuenta.json`), no en la TV.
+- Listas de reproducción y transmisiones en vivo.
+- Conteo de "No me gusta" (Return YouTube Dislike) y títulos más claros con DeArrow.
+- Apariencia: tema oscuro, claro o negro, color de la barra de progreso y de acento, tamaño de la interfaz,
+  de las miniaturas y de los subtítulos.
+
 ## Instalarla como app
 
 En el navegador de la TV la app se maneja con cursor. Instalada en el menú de apps se maneja con las flechas.
@@ -46,7 +57,11 @@ python -m pytest bridge/tests
 node tests/sponsorblock.test.js
 ```
 
+Con `python bridge/vidaatube.py --mock --port 8790` abierto, `python tests/e2e_demo.py` y `python tests/e2e_extras.py`
+prueban la app en Chrome.
+
 ## Licencia
 
-GPL-3.0. Usa código o ideas de ReVanced, Playtube, Shaka Player (Apache-2.0) y datos de SponsorBlock.
+GPL-3.0. Usa código o ideas de ReVanced, Playtube, Shaka Player (Apache-2.0) y datos de SponsorBlock,
+Return YouTube Dislike y DeArrow.
 No está afiliado a Google, YouTube ni Hisense.

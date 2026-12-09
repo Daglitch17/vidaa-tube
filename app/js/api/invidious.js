@@ -63,6 +63,7 @@
         (list || []).forEach(function (it) {
           if (it.type === 'video') items.push(video(it));
           else if (it.type === 'channel') items.push(channel(it));
+          else if (it.type === 'playlist') items.push(playlistItem(it));
         });
         return { items: items, cont: items.length ? String(page + 1) : null };
       });
@@ -72,9 +73,52 @@
     return this.get('/api/v1/search/suggestions', { q: q }, 5000).then(function (r) { return (r && r.suggestions) || []; });
   };
 
-  Invidious.prototype.channel = function (id, cont) {
+  function playlistItem(p) {
+    var first = (p.videos && p.videos[0]) || {};
+    return { type: 'playlist', id: p.playlistId, title: p.title || '', channel: p.author || '',
+             count: p.videoCount != null ? p.videoCount + ' videos' : '',
+             thumb: first.videoId ? thumbOf(first.videoId) : https(p.playlistThumbnail || '') };
+  }
+
+  Invidious.prototype.playlist = function (id, cont) {
+    var page = cont ? parseInt(cont, 10) : 1;
+    return this.get('/api/v1/playlists/' + encodeURIComponent(id), { page: page }).then(function (p) {
+      var items = (p.videos || []).map(video);
+      return { playlist: { id: id, title: p.title || '', channel: p.author || '',
+                           count: p.videoCount != null ? p.videoCount + ' videos' : '' },
+               items: items, cont: items.length >= 100 ? String(page + 1) : null };
+    });
+  };
+
+  /* Return YouTube Dislike and DeArrow answer with CORS headers: asked directly */
+  Invidious.prototype.votes = function (id) {
+    return u.getJSON('https://returnyoutubedislikeapi.com/votes' + u.qs({ videoId: id }), { timeout: 8000 })
+      .then(function (r) { return { likes: r.likes, dislikes: r.dislikes }; });
+  };
+
+  Invidious.prototype.branding = function (ids) {
+    var found = {};
+    return Promise.all(ids.slice(0, 20).map(function (id) {
+      return u.getJSON(SPONSORBLOCK + '/api/branding' + u.qs({ videoID: id }), { timeout: 10000 }).then(function (d) {
+        function trusted(e) { return e.locked || (typeof e.votes === 'number' && e.votes >= 0); }
+        var out = { title: '', thumbTime: null };
+        var t = (d.titles || []).filter(trusted)[0];
+        if (t && !t.original) out.title = String(t.title || '').replace(/>/g, '');
+        var th = (d.thumbnails || []).filter(trusted)[0];
+        if (th && !th.original && typeof th.timestamp === 'number') out.thumbTime = th.timestamp;
+        if (out.title || out.thumbTime !== null) found[id] = out;
+      }, function () {});
+    })).then(function () { return found; });
+  };
+
+  Invidious.prototype.channel = function (id, cont, tab) {
     var self = this;
-    var videos = this.get('/api/v1/channels/' + encodeURIComponent(id) + '/videos', { continuation: cont });
+    if (tab === 'playlists') {
+      return this.get('/api/v1/channels/' + encodeURIComponent(id) + '/playlists', { continuation: cont })
+        .then(function (r) { return { channel: { id: id }, items: (r.playlists || []).map(playlistItem), cont: r.continuation || null }; });
+    }
+    var videos = this.get('/api/v1/channels/' + encodeURIComponent(id) + (tab === 'live' ? '/streams' : '/videos'),
+      { continuation: cont });
     if (cont) {
       return videos.then(function (r) { return { items: (r.videos || []).map(video), cont: r.continuation || null }; });
     }

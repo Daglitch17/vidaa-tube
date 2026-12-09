@@ -45,7 +45,20 @@
     sbAutoHideButton: true,       // SB_AUTO_HIDE_SKIP_BUTTON
     sbTrackSkips: true,           // SB_TRACK_SKIP_COUNT
     sbMinDuration: 0,             // SB_SEGMENT_MIN_DURATION
-    sbCategories: {}
+    sbCategories: {},
+    ytHistory: true,              // signed in: what you watch goes to your YouTube history
+    ryd: true,                    // Return YouTube Dislike's counts
+    dearrow: 'off',               // off | titles | both (titles and thumbnails)
+    theme: 'dark',                // dark | light | black
+    accent: 'blue',
+    barColor: 'red',              // a colour, 'gradient' or 'accent'
+    focusStyle: 'white',          // white (YouTube TV) | accent
+    uiScale: 100,
+    cardSize: 'large',            // large | medium | small
+    corners: 'round',             // round | square
+    animations: true,
+    subSize: 'normal',            // small | normal | large | xlarge
+    subStyle: 'box'               // box | solid | outline | yellow
   };
   CATEGORIES.forEach(function (c) { DEFAULTS.sbCategories[c.id] = c.def; });
 

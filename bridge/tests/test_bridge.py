@@ -4,6 +4,8 @@ import json
 import os
 import sys
 import threading
+import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,7 +14,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 import pytest  # noqa: E402
 
 from vt import adblock, dash, innertube, parse, server  # noqa: E402
-from vt.mock import MockUpstream, AGE_GATED, MUXED_ONLY  # noqa: E402
+from vt.account import Account  # noqa: E402
+from vt.mock import MockUpstream, AGE_GATED, LIVE, MUXED_ONLY, WEB_ONLY_PLAYLIST  # noqa: E402
 
 MEDIA = os.path.join(os.path.dirname(os.path.dirname(HERE)), ".mock-media")
 
@@ -50,7 +53,8 @@ def test_search_parses_and_drops_ads(upstream):
     yt = fresh_yt(upstream)
     page = yt.search("robótica")
     kinds = [i["type"] for i in page["items"]]
-    assert kinds[0] == "channel" and kinds.count("video") == 12
+    assert kinds[0] == "channel" and kinds.count("video") == 13
+    assert [i["id"] for i in page["items"] if i.get("live")] == [LIVE]
     assert not any(i.get("short") for i in page["items"])  # the Shorts shelf stays out of a normal search
     assert page["cont"] == "mock-search-1"
     assert yt.stats.as_dict()["renderers"] >= 2
@@ -166,3 +170,173 @@ def test_http_server_end_to_end(upstream, tmp_path):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+# -- the account, playlists, Return YouTube Dislike, DeArrow, live streams ------------------------------------------
+
+
+def signed_in(upstream, tmp_path):
+    account = Account(upstream, str(tmp_path / "cuenta.json"), log=lambda *_: None)
+    start = account.start()
+    assert start["userCode"] == "VTD-MOCK" and start["url"].endswith("/activate") and start["interval"] == 2
+    assert account.poll(lambda t: "x")["state"] == "pending"      # the code is not typed yet
+    done = account.poll(fresh_yt(upstream).account_name)
+    assert done == {"state": "done", "name": "Cuenta Demo"}
+    return account
+
+
+def test_sign_in_keeps_only_the_refresh_token_in_a_private_file(upstream, tmp_path):
+    account = signed_in(upstream, tmp_path)
+    path = tmp_path / "cuenta.json"
+    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    assert json.loads(path.read_text()) == {"refresh_token": "mock-refresh", "name": "Cuenta Demo"}
+    again = Account(upstream, str(path), log=lambda *_: None)          # the bridge started again
+    assert again.status() == {"signedIn": True, "name": "Cuenta Demo"}
+    assert again.access_token().startswith("mock-access-")           # renewed with the refresh token
+    # a refused token is renewed once, and the call made again
+    upstream.refuse_once = True
+    yt = fresh_yt(upstream)
+    assert again.with_token(lambda t: yt.account_name(t)) == "Cuenta Demo"
+    account.sign_out()
+    assert not path.exists() and not account.signed_in()
+    with pytest.raises(innertube.YTError) as err:
+        account.access_token()
+    assert err.value.kind == "login"
+
+
+def test_tv_home_subscriptions_and_lists(upstream, tmp_path):
+    account = signed_in(upstream, tmp_path)
+    yt = fresh_yt(upstream)
+    home = account.with_token(lambda t: yt.account_feed("FEwhat_to_watch", t))
+    assert [s["title"] for s in home["shelves"]] == ["Recomendados", "En vivo ahora", "Listas para ti", "Música"]
+    assert home["shelves"][1]["items"][0]["live"] and home["shelves"][1]["items"][0]["id"] == LIVE
+    assert {i["type"] for i in home["shelves"][2]["items"]} == {"playlist"}
+    subs = account.with_token(lambda t: yt.account_feed("FEsubscriptions", t))
+    assert len(subs["items"]) == 12 and subs["cont"] == "mock-tv-FEsubscriptions-1"
+    more = account.with_token(lambda t: yt.account_feed("FEsubscriptions", t, subs["cont"]))
+    assert len(more["items"]) == 12 and more["cont"] == "mock-tv-FEsubscriptions-2"
+    history = account.with_token(lambda t: yt.account_feed("FEhistory", t))
+    assert history["items"][0]["watched"] == 20
+    lists = account.with_token(lambda t: yt.account_feed("FEplaylist_aggregation", t))
+    assert [i["id"] for i in lists["items"]][:2] == ["WL", "LL"]
+    wl = account.with_token(lambda t: yt.playlist("WL", t))
+    assert wl["playlist"]["title"] == "Ver más tarde" and len(wl["items"]) == 5
+
+
+def test_public_playlists_without_an_account(upstream):
+    yt = fresh_yt(upstream)
+    page = yt.playlist("PLmockList0002")
+    assert page["playlist"]["title"] == "Bajo y batería" and len(page["items"]) == 6
+    web = yt.playlist(WEB_ONLY_PLAYLIST)                              # the TV client gave nothing: the web page
+    assert web["playlist"]["title"] == "Lista pública (web)" and len(web["items"]) == 5
+    assert web["items"][0]["channelId"].startswith("UC") and web["items"][0]["duration"] == 90
+    chan = yt.channel("UCmockChannel00000000001", "playlists")
+    assert [i["type"] for i in chan["items"]] == ["playlist"] * 4
+    assert chan["items"][0]["count"] == "8 videos"
+
+
+def test_like_dislike_and_subscribe(upstream, tmp_path):
+    account = signed_in(upstream, tmp_path)
+    yt = fresh_yt(upstream)
+    state = account.with_token(lambda t: yt.video_state("mockVid0004", t))
+    assert state["rating"] == "none" and state["subscribed"] is False and state["channelId"].startswith("UC")
+    account.with_token(lambda t: yt.rate("mockVid0004", "like", t))
+    assert account.with_token(lambda t: yt.video_state("mockVid0004", t))["rating"] == "like"
+    account.with_token(lambda t: yt.rate("mockVid0004", "dislike", t))
+    assert upstream.ratings["mockVid0004"] == "DISLIKE"
+    account.with_token(lambda t: yt.rate("mockVid0004", "none", t))
+    assert upstream.ratings["mockVid0004"] == "INDIFFERENT"
+    account.with_token(lambda t: yt.set_subscribed(state["channelId"], True, t))
+    assert account.with_token(lambda t: yt.video_state("mockVid0004", t))["subscribed"] is True
+    account.with_token(lambda t: yt.set_subscribed(state["channelId"], False, t))
+    assert state["channelId"] not in upstream.subscribed
+
+
+def test_votes_and_dearrow(upstream):
+    yt = fresh_yt(upstream)
+    assert yt.votes("mockVid0002") == {"likes": 1274, "dislikes": 46}
+    assert yt.branding("mockVid0003") == {"title": "Lo que de verdad pasa en el video #3", "thumbTime": 42.5}
+    assert yt.branding("mockVid0004") == {"title": "", "thumbTime": None}
+    # Playtube's rules: the first trusted entry decides; "original" keeps YouTube's; ">" is removed
+    assert parse.parse_branding({"titles": [{"title": "a > b", "votes": 0, "original": False}],
+                                 "thumbnails": [{"timestamp": 3, "votes": -1}, {"original": True, "votes": 2}]}) == \
+        {"title": "a  b", "thumbTime": None}
+    assert parse.parse_branding({"titles": [{"title": "x", "votes": -1}, {"title": "y", "original": True,
+                                                                         "locked": True}]})["title"] == ""
+
+
+def test_reports_go_only_to_youtube(upstream):
+    with pytest.raises(innertube.YTError):
+        fresh_yt(upstream).report("https://example.com/api/stats/playback?x=1", "mock-access-1")
+
+
+@pytest.fixture
+def served(tmp_path):
+    up = MockUpstream(MEDIA)
+    assert up.media.ensure(), up.media.error
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "index.html").write_text("<!doctype html><title>t</title>")
+    bridge = server.Bridge(up, str(app), quiet=True, mock=True, account_path=str(tmp_path / "cuenta.json"))
+    httpd = server.make_server(bridge, "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+
+    def call(path, method="GET"):
+        req = urllib.request.Request(base + path, data=b"" if method == "POST" else None, method=method)
+        reply = opener.open(req)
+        body = reply.read()
+        return json.loads(body) if "json" in (reply.headers.get("Content-Type") or "") else body
+
+    yield call, up
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_account_endpoints_and_watch_reports(served):
+    call, up = served
+    try:
+        call("/api/feed/account?id=FEsubscriptions")
+        assert False, "expected 401"
+    except urllib.error.HTTPError as err:
+        assert err.code == 401 and json.loads(err.read())["error"]["kind"] == "login"
+    assert call("/api/account/start", "POST")["userCode"] == "VTD-MOCK"
+    assert call("/api/account/poll")["state"] == "pending"
+    assert call("/api/account/poll") == {"state": "done", "name": "Cuenta Demo"}
+    assert call("/api/account") == {"signedIn": True, "name": "Cuenta Demo"}
+    assert len(call("/api/feed/account?id=FEwhat_to_watch")["shelves"]) == 4
+    assert call("/api/playlist?id=PLmockList0001")["playlist"]["title"] == "Mi lista de robótica"
+    assert call("/api/rate?id=mockVid0005&r=like", "POST") == {"rating": "like"}
+    assert call("/api/state?id=mockVid0005")["rating"] == "like"
+    assert call("/api/watchlater?id=mockVid0006", "POST") == {"saved": True} and up.watch_later == ["mockVid0006"]
+    assert call("/api/votes?id=mockVid0002")["dislikes"] == 46
+    assert call("/api/branding?ids=mockVid0003,mockVid0004,bad") == {
+        "mockVid0003": {"title": "Lo que de verdad pasa en el video #3", "thumbTime": 42.5}}
+    # your history: the start, then the part watched, both to YouTube's reporting service with the token
+    assert call("/api/watch?id=mockVid0005&cpn=abcdEFGH12345678&event=start&t=0", "POST") == {"sent": True}
+    assert call("/api/watch?id=mockVid0005&cpn=abcdEFGH12345678&st=0&et=12.5", "POST") == {"sent": True}
+    (p1, q1, a1), (p2, q2, a2) = up.reports
+    assert p1 == "/api/stats/playback" and q1["cpn"] == ["abcdEFGH12345678"] and a1.startswith("Bearer mock-access-")
+    assert p2 == "/api/stats/watchtime" and q2["st"] == ["0.000"] and q2["et"] == ["12.500"] and q2["docid"] == ["mockVid0005"]
+    assert call("/api/account/signout", "POST")["signedIn"] is False
+
+
+def test_live_stream_through_the_bridge(served):
+    call, up = served
+    info = call("/api/video?id=" + LIVE)
+    assert info["live"] and info["hls"] == "/api/hls/%s.m3u8" % LIVE and not info["dash"]
+    master = call(info["hls"]).decode()
+    variant = [l for l in master.splitlines() if l and not l.startswith("#")]
+    assert len(variant) == 1 and variant[0].startswith("/hlsp/%s?u=" % LIVE)
+    media = call(variant[0]).decode()
+    assert "#EXT-X-MEDIA-SEQUENCE:" in media and "#EXT-X-ENDLIST" not in media
+    segs = [l for l in media.splitlines() if l and not l.startswith("#")]
+    assert len(segs) >= 2 and all(s.startswith("/hlsp/") for s in segs)
+    data = call(segs[-1])
+    assert data[:1] == b"\x47"                                        # an MPEG-TS packet
+    try:
+        call("/hlsp/%s?u=%s" % (LIVE, urllib.parse.quote("https://example.com/x.ts", safe="")))
+        assert False, "expected 400"
+    except urllib.error.HTTPError as err:
+        assert err.code == 400

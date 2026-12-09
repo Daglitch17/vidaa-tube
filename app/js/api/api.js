@@ -5,6 +5,8 @@
   var u = VT.u;
   var S = VT.settings;
 
+  var events = new u.Emitter();
+
   var api = VT.api = {
     backend: null,
     status: null,
@@ -39,7 +41,7 @@
           api.backend = backend;
           api.status = status || {};
           VT.log.info('fuente:', kind, base || window.location.origin, JSON.stringify(status));
-          return backend;
+          return api.refreshAccount().then(function () { return backend; });
         }, function (err) {
           api.error = (kind === 'bridge' ? 'Puente' : 'Invidious') + ' (' + (base || window.location.origin) + '): ' + err.message;
           return next(i + 1);
@@ -49,6 +51,40 @@
     },
 
     ready: function () { return !!api.backend; },
+
+    /* your YouTube account: only through the bridge, which keeps the token on the computer */
+    account: { signedIn: false, name: '' },
+    canAccount: function () { return !!(api.backend && api.backend.accountStart); },
+    signedIn: function () { return api.canAccount() && api.account.signedIn; },
+    refreshAccount: function () {
+      if (!api.canAccount()) { api.account = { signedIn: false, name: '' }; return Promise.resolve(api.account); }
+      return api.backend.account().then(function (a) {
+        api.account = a || { signedIn: false, name: '' };
+        return api.account;
+      }, function () { return api.account; });
+    },
+    setAccount: function (a) {
+      api.account = a || { signedIn: false, name: '' };
+      events.emit('account', api.account);
+    },
+    /* a call that needs the account; "login" errors mean the bridge lost the session */
+    _mine: function (name, args) {
+      if (!api.signedIn()) return Promise.reject({ kind: 'login', message: 'Inicia sesión en Ajustes › Cuenta de YouTube' });
+      return api._call(name, args).catch(function (err) {
+        if (err && err.kind === 'login') api.setAccount({ signedIn: false, name: '' });
+        throw err;
+      });
+    },
+    accountFeed: function (id, cont) { return api._mine('accountFeed', [id, cont]).then(api._filter); },
+    state: function (id) { return api._mine('state', [id]); },
+    rate: function (id, rating) { return api._mine('rate', [id, rating]); },
+    subscribe: function (channelId, on) { return api._mine('subscribe', [channelId, on]); },
+    watchLater: function (id) { return api._mine('watchLater', [id]); },
+    watch: function (params) { return api._mine('watch', [params]); },
+    playlist: function (id, cont) { return api._call('playlist', [id, cont]); },
+    votes: function (id) { return api._call('votes', [id]); },
+    branding: function (ids) { return api._call('branding', [ids]); },
+    on: function (n, f) { events.on(n, f); },
     kind: function () { return api.backend ? api.backend.kind : ''; },
     mock: function () { return !!(api.status && api.status.mock); },
 
@@ -58,7 +94,7 @@
     },
     search: function (q, cont, videosOnly) { return api._call('search', [q, cont, videosOnly]).then(api._filter); },
     suggest: function (q) { return api._call('suggest', [q]); },
-    channel: function (id, cont) { return api._call('channel', [id, cont]); },
+    channel: function (id, cont, tab) { return api._call('channel', [id, cont, tab]); },
     next: function (id) { return api._call('next', [id]); },
     feed: function (ids) { return api._call('feed', [ids]); },
     video: function (id, opts) { return api._call('video', [id, opts]); },
@@ -79,6 +115,8 @@
       if (!url || !api.mock()) return url;
       var m = /\/vi\/([^\/]+)\//.exec(url);
       if (m) return '/mock/thumb/' + m[1] + '.svg';
+      var d = /dearrow-thumb.*videoID=([\w-]+)/.exec(url);
+      if (d) return '/mock/thumb/da' + d[1] + '.svg';
       if (/ggpht\.com\/mock/.test(url)) return '/mock/avatar.svg';
       return url;
     }
@@ -86,8 +124,7 @@
 
   /* ---- kept on the TV ---------------------------------------------------------------------------------------- */
 
-  var FOLLOWS = 'vt.follows', HISTORY = 'vt.history', STATS = 'vt.stats';
-  var events = new u.Emitter();
+  var FOLLOWS = 'vt.follows', HISTORY = 'vt.history', STATS = 'vt.stats', LISTS = 'vt.lists';
 
   VT.lib = {
     on: function (n, f) { events.on(n, f); },
@@ -134,6 +171,21 @@
       u.store.set(HISTORY, map);
     },
     clearHistory: function () { u.store.set(HISTORY, {}); events.emit('history'); },
+
+    /* playlists saved on the TV (no account needed): [{id, title, channel, count, thumb}] */
+    lists: function () { return u.store.get(LISTS, []); },
+    isSaved: function (id) { return VT.lib.lists().some(function (p) { return p.id === id; }); },
+    saveList: function (p) {
+      var list = VT.lib.lists().filter(function (x) { return x.id !== p.id; });
+      list.unshift({ type: 'playlist', id: p.id, title: p.title || '', channel: p.channel || '', count: p.count || '',
+                     thumb: p.thumb || '' });
+      u.store.set(LISTS, list.slice(0, 100));
+      events.emit('lists');
+    },
+    unsaveList: function (id) {
+      u.store.set(LISTS, VT.lib.lists().filter(function (x) { return x.id !== id; }));
+      events.emit('lists');
+    },
 
     /* SponsorBlock's counters, as ReVanced keeps them (segments skipped, time saved) */
     stats: function () { return u.store.get(STATS, { skips: 0, saved: 0 }); },

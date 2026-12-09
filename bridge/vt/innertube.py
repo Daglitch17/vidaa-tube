@@ -33,7 +33,11 @@ class Client(object):
         self.muxed_only = muxed_only  # its separate streams stop after about 5 MB without a PO token
 
 
+TV_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+
 WEB = Client("WEB", 1, "2.20250923.01.00", WEB_UA)
+TV = Client("TVHTML5", 7, "7.20250923.13.00", TV_UA)
+TV_SIGNATURE_TIMESTAMP = 20760001   # the TV player's, needed for its playback-tracking addresses (Playtube)
 VISIONOS = Client("VISIONOS", 101, "1.02", VISION_UA,
                   {"deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS",
                    "osVersion": "26.5.23O471", "userAgent": VISION_UA})
@@ -49,7 +53,9 @@ ANDROID = Client("ANDROID", 3, "20.10.38", ANDROID_UA,
 PLAYER_CLIENTS = (VISIONOS, ANDROID_VR, IOS, ANDROID)
 
 CHANNEL_TABS = {"videos": "EgZ2aWRlb3PyBgQKAjoA", "shorts": "EgZzaG9ydHPyBgUKA5oBAA==",
-                "live": "EgdzdHJlYW1z8gYECgJ6AA=="}
+                "live": "EgdzdHJlYW1z8gYECgJ6AA==", "playlists": "EglwbGF5bGlzdHPyBgQKAkIA"}
+ACCOUNT_FEEDS = ("FEwhat_to_watch", "FEsubscriptions", "FEhistory", "VLWL", "FEplaylist_aggregation")
+STATS_HOSTS = ("https://s.youtube.com/api/stats/", "https://www.youtube.com/api/stats/")
 SEARCH_VIDEOS_ONLY = "EgIQAQ=="
 
 CLIENT_REST = 10 * 60
@@ -60,7 +66,7 @@ SB_CATEGORIES = ["sponsor", "selfpromo", "interaction", "intro", "outro", "previ
 
 
 class YTError(Exception):
-    """kind: network | blocked | age | unavailable | bad"""
+    """kind: network | blocked | age | unavailable | bad | auth (token refused) | login (not signed in)"""
 
     def __init__(self, kind, message):
         Exception.__init__(self, message)
@@ -80,13 +86,14 @@ def expiry_of(url):
 class InnerTube(object):
     def __init__(self, upstream, hl="es", gl="MX", invidious="", stats=None, log=print,
                  youtube="https://www.youtube.com", suggest="https://clients1.google.com",
-                 sponsor="https://sponsor.ajay.app"):
+                 sponsor="https://sponsor.ajay.app", dislikes="https://returnyoutubedislikeapi.com"):
         self.net = upstream
         self.hl, self.gl = hl, gl
         self.invidious = invidious.rstrip("/")
         self.stats = stats or adblock.AdStats()
         self.log = log
-        self.youtube, self.suggest_host, self.sponsor = youtube, suggest, sponsor
+        self.youtube, self.suggest_host, self.sponsor, self.dislikes = youtube, suggest, sponsor, dislikes
+        self._small = {}  # (kind, id) -> (expires, value): votes and DeArrow
         self._lock = threading.Lock()
         self._visitor = ""
         self._visitor_rest_until = 0
@@ -126,7 +133,7 @@ class InnerTube(object):
             self._visitor = visitor
         return visitor
 
-    def post(self, client, endpoint, fields, visitor=False):
+    def post(self, client, endpoint, fields, visitor=False, token=None):
         client_ctx = {"clientName": client.name, "clientVersion": client.version, "hl": self.hl, "gl": self.gl}
         client_ctx.update(client.context)
         if client.android_sdk:
@@ -141,13 +148,15 @@ class InnerTube(object):
                    "Origin": "https://www.youtube.com"}
         if vis:
             headers["X-Goog-Visitor-Id"] = vis
+        if token:
+            headers["Authorization"] = "Bearer " + token
         url = "%s/youtubei/v1/%s?prettyPrint=false" % (self.youtube, endpoint)
         try:
             reply = self.net.request("POST", url, headers, json.dumps(body))
         except NetworkError as err:
             raise YTError("network", "%s: %s" % (endpoint, err))
         if reply.status in (401, 403):
-            raise YTError("blocked", "%s: HTTP %d" % (endpoint, reply.status))
+            raise YTError("auth" if token or reply.status == 401 else "blocked", "%s: HTTP %d" % (endpoint, reply.status))
         self._check(reply, endpoint)
         try:
             doc = parse.loads(reply.text())
@@ -221,8 +230,117 @@ class InnerTube(object):
 
     def captions(self, url):
         """A caption track as WebVTT (only addresses a player reply gave are asked)."""
-        sep = "&" if "?" in url else "?"
-        return self._get(url + sep + "fmt=vtt", what="captions").text()
+        parts = urllib.parse.urlsplit(url)
+        query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != "fmt"]
+        query.append(("fmt", "vtt"))
+        url = urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+        return self._get(url, what="captions").text()
+
+    # -- the account (TV client, with the account's token) -------------------------------------------------------
+
+    def account_feed(self, browse_id, token, cont=None):
+        fields = {"continuation": cont} if cont else {"browseId": browse_id}
+        return parse.parse_tiles(self.post(TV, "browse", fields, token=token))
+
+    def playlist(self, playlist_id, token=None, cont=None):
+        """A playlist: with the TV client (your private lists too, signed in), else the web client's page."""
+        if not (cont and cont.startswith("w:")):
+            try:
+                fields = {"continuation": cont} if cont else {"browseId": "VL" + playlist_id}
+                doc = self.post(TV, "browse", fields, token=token)
+                page = parse.parse_tiles(doc)
+                if not cont:
+                    header = parse.first(doc, "playlistHeaderRenderer") or {}
+                    page["playlist"] = {"id": playlist_id, "title": parse.text_of(header.get("title")),
+                                        "channel": parse.text_of(header.get("ownerText")),
+                                        "count": parse.text_of(header.get("numVideosText"))}
+                if page["items"] or token or cont:
+                    return page
+            except YTError as err:
+                if token or cont or err.kind in ("network", "auth", "login"):
+                    raise
+        fields = {"continuation": cont[2:]} if cont else {"browseId": "VL" + playlist_id}
+        page = parse.parse_playlist_web(self.post(WEB, "browse", fields))
+        page["cont"] = "w:" + page["cont"] if page["cont"] else None
+        if page.get("playlist"):
+            page["playlist"]["id"] = playlist_id
+        return page
+
+    def account_name(self, token):
+        doc = self.post(TV, "account/accounts_list", {}, token=token)
+        return parse.text_of(parse.first(doc, "accountName"))
+
+    def video_state(self, video_id, token):
+        return parse.parse_video_state(self.post(TV, "next", {"videoId": video_id}, token=token))
+
+    def rate(self, video_id, rating, token):
+        endpoint = {"like": "like/like", "dislike": "like/dislike"}.get(rating, "like/removelike")
+        self.post(TV, endpoint, {"target": {"videoId": video_id}}, token=token)
+
+    def watch_later(self, video_id, token):
+        self.post(TV, "browse/edit_playlist", {"playlistId": "WL", "actions": [
+            {"action": "ACTION_ADD_VIDEO", "addedVideoId": video_id}]}, token=token)
+
+    def set_subscribed(self, channel_id, on, token):
+        self.post(TV, "subscription/subscribe" if on else "subscription/unsubscribe", {"channelIds": [channel_id]},
+                  token=token)
+
+    def playback_tracking(self, video_id, token, cpn):
+        doc = self.post(TV, "player", {"videoId": video_id, "cpn": cpn, "playbackContext": {
+            "contentPlaybackContext": {"signatureTimestamp": TV_SIGNATURE_TIMESTAMP}}}, token=token)
+        return parse.parse_playback_tracking(doc)
+
+    def report(self, url, token):
+        """One watch report. Only to YouTube's own reporting service: the token goes nowhere else."""
+        if not url.startswith(STATS_HOSTS):
+            raise YTError("bad", "reporte: no es la dirección de YouTube")
+        try:
+            reply = self.net.request("GET", url, {"User-Agent": TV_UA, "Authorization": "Bearer " + token},
+                                     timeout=15, max_bytes=64 * 1024)
+        except NetworkError as err:
+            raise YTError("network", "reporte: %s" % err)
+        if reply.status in (401, 403):
+            raise YTError("auth", "reporte: HTTP %d" % reply.status)
+        self._check(reply, "reporte")
+
+    # -- Return YouTube Dislike, DeArrow -------------------------------------------------------------------------
+
+    def _remember(self, key, ttl, compute):
+        now = time.time()
+        with self._lock:
+            hit = self._small.get(key)
+        if hit and hit[0] > now:
+            return hit[1]
+        value = compute()
+        with self._lock:
+            if len(self._small) > 4000:
+                self._small.clear()
+            self._small[key] = (now + ttl, value)
+        return value
+
+    def votes(self, video_id):
+        def compute():
+            reply = self._get("%s/votes?videoId=%s" % (self.dislikes, urllib.parse.quote(video_id)), what="votos")
+            try:
+                return parse.parse_votes(json.loads(reply.text()))
+            except (ValueError, parse.ParseError):
+                raise YTError("bad", "votos: respuesta no válida")
+        return self._remember(("votes", video_id), 600, compute)
+
+    def branding(self, video_id):
+        def compute():
+            try:
+                reply = self.net.request("GET", "%s/api/branding?videoID=%s" % (self.sponsor, urllib.parse.quote(video_id)),
+                                         {"User-Agent": WEB_UA}, timeout=10)
+            except NetworkError:
+                return None
+            if reply.status == 404 or not reply.ok():
+                return {"title": "", "thumbTime": None}
+            try:
+                return parse.parse_branding(json.loads(reply.text()))
+            except ValueError:
+                return {"title": "", "thumbTime": None}
+        return self._remember(("branding", video_id), 3600, compute)
 
     # -- streams -------------------------------------------------------------------------------------------------
 
@@ -394,6 +512,16 @@ class InnerTube(object):
             for fmt in list(chosen["video"]) + [chosen["audio"], chosen["muxed"]]:
                 if fmt and fmt.get("itag") == itag:
                     return fmt, chosen["ua"]
+        return None, None
+
+    def stream_hls(self, video_id):
+        """(the live HLS address, the client's user agent) the bridge was given for this video, or (None, None)."""
+        now = time.time()
+        with self._lock:
+            entries = [v for k, v in self._players.items() if k[0] == video_id and v[0] > now]
+        for _, chosen in entries:
+            if chosen["reply"].get("hls"):
+                return chosen["reply"]["hls"], chosen["ua"]
         return None, None
 
     def forget(self, video_id):

@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.2.0';
+  var VERSION = '0.3.0';
 
   S.on('change', function (key, value) {
     if (key === 'homeTopicsText') {
@@ -27,14 +27,15 @@
 
     function row(label, desc, value, activate, cycle, swatch) {
       var val = el('div.val');
+      var sw = swatch ? el('span.swatch') : null;
       var r = el('div.set-row', { 'data-f': true }, [
-        el('div.lbl', null, [swatch ? el('span.swatch', { style: 'background:' + swatch }) : null, label,
-          desc ? el('small', { text: desc }) : null]),
+        el('div.lbl', null, [sw, label, desc ? el('small', { text: desc }) : null]),
         val
       ]);
       r.vtDraw = function () {
         var v = value ? value() : '';
         val.innerHTML = u.esc(v) + (cycle ? '<span class="chev">›</span>' : '');
+        if (sw) sw.style.background = typeof swatch === 'function' ? swatch() : swatch;
       };
       r.vtActivate = activate;
       r.vtCycle = cycle;
@@ -81,7 +82,60 @@
 
     function needsReconnect() { VT.ui.toast('Elige <b>Reconectar</b> para usar la nueva fuente.'); }
 
+    function account() {
+      section('Cuenta de YouTube');
+      if (!VT.api.canAccount()) {
+        row('Iniciar sesión', 'Necesita el puente: tu cuenta se guarda en tu computadora, no en la TV', function () {
+          return 'No disponible';
+        }, function () { VT.ui.toast('Abre la app desde el puente para iniciar sesión'); });
+        return;
+      }
+      if (!VT.api.signedIn()) {
+        var r = row('Iniciar sesión', 'Tus suscripciones, recomendaciones, listas, Ver más tarde y Me gusta. ' +
+          'Escribes un código en youtube.com/activate desde tu teléfono.', null, function () {
+          VT.ui.signIn().then(function (a) { if (a) rebuild('acct'); });
+        });
+        r.vtId = 'acct';
+        return;
+      }
+      var who = row('Cuenta', 'Sesión guardada en el puente de tu computadora', function () {
+        return VT.api.account.name || 'Conectada';
+      }, function () {});
+      who.vtId = 'acct';
+      toggle('Guardar en tu historial de YouTube', 'Lo que veas aquí aparece en tu historial y en "Seguir viendo"', 'ytHistory');
+      row('Cerrar sesión', null, null, function () {
+        VT.ui.signOut().then(function (done) { if (done) rebuild('acct'); });
+      });
+    }
+
+    function appearance() {
+      section('Apariencia');
+      var colors = VT.theme.COLORS.map(function (c) { return [c[0], c[1]]; });
+      choice('Tema', 'Oscuro como YouTube TV, claro, o negro puro para pantallas OLED', 'theme',
+        [['dark', 'Oscuro'], ['light', 'Claro'], ['black', 'Negro puro']]);
+      choice('Color de acento', 'Marcas, botones principales y el teclado', 'accent', colors, null,
+        function () { return VT.theme.swatch('accent'); });
+      choice('Barra de progreso', 'El color de lo visto en los videos y en las miniaturas', 'barColor',
+        [['red', 'Rojo YouTube'], ['gradient', 'Degradado rojo a rosa'], ['accent', 'Igual que el acento']]
+          .concat(colors.filter(function (c) { return c[0] !== 'red'; })), null,
+        function () { return VT.theme.swatch('barColor'); });
+      choice('Resaltado de la selección', 'Cómo se marca lo que tiene el foco', 'focusStyle',
+        [['white', 'Blanco (YouTube TV)'], ['accent', 'Color de acento']]);
+      choice('Tamaño de la interfaz', 'Todo más grande o más chico, según la distancia a la pantalla', 'uiScale',
+        [[90, 'Compacta'], [100, 'Normal'], [110, 'Grande'], [125, 'Muy grande']]);
+      choice('Tamaño de las miniaturas', 'Más chicas: caben más videos por fila', 'cardSize',
+        [['large', 'Grandes'], ['medium', 'Medianas'], ['small', 'Pequeñas']]);
+      choice('Esquinas', null, 'corners', [['round', 'Redondeadas'], ['square', 'Rectas']]);
+      choice('Animaciones', 'Desactívalas si la TV va lenta', 'animations', [[true, 'Sí'], [false, 'No']]);
+      choice('Tamaño de los subtítulos', null, 'subSize',
+        [['small', 'Pequeño'], ['normal', 'Normal'], ['large', 'Grande'], ['xlarge', 'Muy grande']]);
+      choice('Estilo de los subtítulos', null, 'subStyle',
+        [['box', 'Fondo semitransparente'], ['solid', 'Fondo negro'], ['outline', 'Sin fondo, con contorno'],
+         ['yellow', 'Amarillo con contorno']]);
+    }
+
     function build() {
+      account();
       section('Fuente de videos');
       choice('Fuente', 'De dónde saca los videos la app', 'backend',
         [['auto', 'Automática'], ['bridge', 'Puente en tu computadora'], ['invidious', 'Instancia de Invidious']], needsReconnect);
@@ -135,6 +189,13 @@
         return st.skips + ' segmentos · ' + Math.round(st.saved / 60) + ' min';
       }, function () {});
 
+      section('Extras');
+      toggle('Return YouTube Dislike', 'Muestra cuántos "No me gusta" tiene cada video (returnyoutubedislike.com)', 'ryd');
+      choice('DeArrow', 'Títulos y miniaturas más claros, elegidos por la comunidad (dearrow.ajay.app)', 'dearrow',
+        [['off', 'Desactivado'], ['titles', 'Solo títulos'], ['both', 'Títulos y miniaturas']]);
+
+      appearance();
+
       section('Inicio');
       text('Temas del inicio', 'Una fila por tema, separados por comas', 'homeTopicsText', 'Por ejemplo: Música, Robótica, Noticias');
 
@@ -150,6 +211,9 @@
           VT.lib.follows().forEach(function (c) { VT.lib.unfollow(c.id); });
           redraw();
         });
+      });
+      row('Listas guardadas', null, function () { return VT.lib.lists().length + ' listas'; }, function () {
+        VT.app.go('library');
       });
       row('Restablecer ajustes', 'Vuelve a los valores de fábrica (no borra historial ni canales)', null, function () {
         VT.ui.confirm('¿Restablecer los ajustes?', null, 'Restablecer').then(function (y) {
@@ -177,6 +241,16 @@
 
     // the topics are kept as a list; the text box edits them as one line
     S.set('homeTopicsText', (S.get('homeTopics') || []).join(', '));
+
+    /* after signing in or out: the rows again, the focus where it was */
+    function rebuild(focusId) {
+      u.empty(list);
+      rows = [];
+      build();
+      var target = null;
+      rows.forEach(function (r) { if (r.vtId === focusId) target = r; });
+      VT.nav.focus(target || list.querySelector('[data-f]'));
+    }
 
     build();
 

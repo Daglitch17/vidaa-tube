@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 node_modules/
 respaldos-tv/
+cuenta.json
+cuenta.json.tmp

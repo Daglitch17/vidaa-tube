@@ -217,10 +217,11 @@
       var q = u.query();
       if (backend && q.q) app.go('search', { q: q.q });
       else app.go('home');
+      if (backend && q.list && /^[A-Za-z0-9_-]{2,64}$/.test(q.list) && !q.v) app.open('playlist', { id: q.list });
       if (backend && q.v && /^[A-Za-z0-9_-]{11}$/.test(q.v)) app.open('player', { id: q.v, t: +q.t || 0 });
     });
   }
 
-  VT.log.info('VidaaTube 0.2', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  VT.log.info('VidaaTube 0.3', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

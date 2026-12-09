@@ -1,5 +1,6 @@
-/* VidaaTube — plays a video: Shaka Player (DASH, separate audio and video up to 1080p) when the TV has
-   MediaSource, else the 360p file with sound in a plain <video>. Shaka is loaded only when first needed. */
+/* VidaaTube — plays a video: Shaka Player (DASH, separate audio and video up to 1080p; HLS for live streams, its
+   MPEG-TS turned into MP4 by Shaka's transmuxer) when the TV has MediaSource, else the 360p file with sound in a
+   plain <video>. Shaka is loaded only when first needed. */
 (function () {
   'use strict';
   var VT = window.VT;
@@ -9,7 +10,7 @@
   var shakaReady = null;
   function loadShaka() {
     if (!shakaReady) {
-      shakaReady = u.loadScript('vendor/shaka-player.dash.js').then(function () {
+      shakaReady = u.loadScript('vendor/shaka-player.compiled.js').then(function () {
         window.shaka.polyfill.installAll();
         var ok = window.shaka.Player.isBrowserSupported();
         VT.log.info('shaka', window.shaka.Player.version, ok ? 'soportado' : 'NO soportado');
@@ -40,6 +41,16 @@
     this.unload();
     this.info = info;
     var mse = typeof window.MediaSource === 'function';
+    if (info.live && info.hls) {
+      if (mse) {
+        return this._loadShaka(info.hls, null).then(function () { self.mode = 'en vivo (HLS)'; }, function (err) {
+          VT.log.warn('HLS con Shaka falló:', err && (err.message || err.code), '-> el reproductor de la TV');
+          self.unload();
+          return self._loadPlain(info.hls, 0, 'en vivo (nativo)');
+        });
+      }
+      return this._loadPlain(info.hls, 0, 'en vivo (nativo)');
+    }
     if (info.dash && mse) {
       return this._loadShaka(info.dash, start).catch(function (err) {
         VT.log.warn('DASH falló:', err && (err.message || err.code), '-> archivo 360p');
@@ -68,6 +79,11 @@
         abr: { enabled: true, defaultBandwidthEstimate: 6e6, restrictions: { maxHeight: maxH } },
         manifest: { dash: { ignoreMinBufferTime: true } }
       });
+      if (self.info && self.info.live) {
+        // a live stream: start a little behind the edge, keep less video ahead (the playlist only has a few)
+        p.configure({ streaming: { bufferingGoal: 12, rebufferingGoal: 2, bufferBehind: 30,
+                                   liveSync: { enabled: false } } });
+      }
       try { p.configure('preferredVideo', [{ codec: S.get('codec') === 'vp9' ? 'vp09' : 'avc1' }]); } catch (e) { /* older shaka */ }
       p.addEventListener('error', function (ev) {
         var d = ev.detail || {};
@@ -134,7 +150,35 @@
     var d = this.video.duration;
     return isFinite(d) && d > 0 ? d : ((this.info && this.info.duration) || 0);
   };
+  P.isLive = function () {
+    if (this.player) { try { return this.player.isLive(); } catch (e) { return false; } }
+    return !!(this.info && this.info.live);
+  };
+
+  /* the part of a live stream that can be watched: {start, end} in the video's time */
+  P.range = function () {
+    if (this.player) {
+      try { var r = this.player.seekRange(); return { start: r.start, end: r.end }; } catch (e) { /* not ready */ }
+    }
+    var s = this.video.seekable;
+    if (s && s.length) return { start: s.start(0), end: s.end(s.length - 1) };
+    var t = this.time();
+    return { start: t, end: t };
+  };
+
+  P.goLive = function () {
+    if (this.player && this.player.goToLive) { try { this.player.goToLive(); return; } catch (e) { /* older */ } }
+    var r = this.range();
+    this.seek(r.end - 3);
+  };
+
   P.seek = function (t) {
+    if (this.isLive()) {
+      var r = this.range();
+      t = u.clamp(t, r.start, Math.max(r.start, r.end - 1));
+      try { this.video.currentTime = t; } catch (e0) { VT.log.warn('seek', e0.message); }
+      return;
+    }
     var d = this.duration();
     t = u.clamp(t, 0, d ? Math.max(0, d - 0.25) : t);
     try { this.video.currentTime = t; } catch (e) { VT.log.warn('seek', e.message); }
