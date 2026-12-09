@@ -119,7 +119,14 @@ with sync_playwright() as p:
     text = page.evaluate("document.querySelector('.dialog').innerText")
     check("Camino 1" in text and "Camino 2" in text and "HiUtils_createRequest()" in text, "el diagnóstico muestra los dos caminos")
     check("Para el camino 1 hace falta el puente" in text, "y dice que aquí hace falta el puente")
+    check("Funciones de red propias de la TV" in text and "Esta TV" in text and "OSVersion: VIDAA 7.0" in text,
+          "muestra lo que la TV dice de sí misma")
     page.screenshot(path=os.path.join(OUT, "diagnostico.png"))
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(200)
+    check(page.evaluate("document.querySelector('.diag').scrollTop") > 0 or
+          page.evaluate("document.querySelector('.diag').scrollHeight <= document.querySelector('.diag').clientHeight"),
+          "▼ recorre el texto")
     page.keyboard.press("Escape")
 
     # "no volver a preguntar"

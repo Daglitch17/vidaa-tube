@@ -65,15 +65,30 @@
     return { tv: tv, net: net };
   }
 
+  /* what the TV says about itself (only its "Get" functions, which read and change nothing) */
+  function tvInfo() {
+    var info = {};
+    ['GetChipSetName', 'GetChromiumVersion', 'GetApiVersion', 'GetBrand', 'GetOSVersion', 'GetCurrentBrowser']
+      .forEach(function (name) {
+        var f = window['Hisense_' + name];
+        if (typeof f !== 'function') return;
+        try {
+          var v = f();
+          if (v !== undefined && v !== null && v !== '') info[name.replace(/^Get/, '')] = typeof v === 'object' ? JSON.stringify(v) : String(v);
+        } catch (e) { /* not on this TV */ }
+      });
+    return info;
+  }
+
   var diag = VT.diag = {
     run: function () {
-      var r = {
-        ua: navigator.userAgent, vidaa: !!VT.device.isVidaa, launcher: VT.install ? VT.install.launched() : false,
-        trusted: VT.device.trusted || '', page: window.location.protocol
-      };
       var fns = functions();
-      r.tvFunctions = fns.tv;
-      r.netFunctions = fns.net;
+      // the short, telling parts first (the bridge's terminal cuts long lines)
+      var r = {
+        launcher: VT.install ? VT.install.launched() : false, netFunctions: fns.net, tv: tvInfo(),
+        vidaa: !!VT.device.isVidaa, trusted: VT.device.trusted || '', page: window.location.protocol,
+        ua: navigator.userAgent
+      };
       return request('GET', 'https://www.youtube.com/sw.js_data').then(function (a) {
         r.readYoutube = a.status === 200 && a.text.length > 0;
         r.readYoutubeInfo = a.status ? 'HTTP ' + a.status + ', ' + a.text.length + ' bytes' : a.error;
@@ -106,6 +121,7 @@
         r.media = c.status >= 200 && c.status < 300 && c.text.length > 0;
         r.mediaInfo = c.status ? 'HTTP ' + c.status + ', ' + c.text.length + ' bytes' : c.error;
         r.direct = !!(r.readYoutube && r.player && r.media);
+        r.tvFunctions = fns.tv;
         VT.log.info('diagnóstico sin puente:', JSON.stringify(r));
         return r;
       });
@@ -115,8 +131,14 @@
       var h = null;
       var body = el('div.diag', null, [el('p', { text: 'Revisando… (unos segundos)' })]);
       var close = VT.ui.button('Cerrar', function () { h.close(); }, true);
-      var box = el('div.dialog.wide', null, [el('h2', { text: 'VidaaTube sin puente' }), body, el('div', null, [close])]);
-      h = VT.ui.overlay(box);
+      var box = el('div.dialog.wide', null, [el('h2', { text: 'VidaaTube sin puente' }), body,
+        el('div.diag-foot', null, [close, el('span.diag-hint', { text: '▲ ▼ para ver todo' })])]);
+      // ▲ ▼ move the text: the only thing to focus is Cerrar
+      h = VT.ui.overlay(box, { onKey: function (name) {
+        if (name !== 'up' && name !== 'down') return false;
+        body.scrollTop += (name === 'down' ? 1 : -1) * Math.round(body.clientHeight * 0.6);
+        return true;
+      } });
       diag.run().then(function (r) {
         u.empty(body);
         function line(ok, label, info) {
@@ -132,13 +154,18 @@
           : 'La TV no deja que una página lea las respuestas de YouTube' +
             (r.launcher ? '' : ' (prueba también desde la app instalada en el menú: ahí la TV puede ser menos estricta)') +
             '. Para el camino 1 hace falta el puente.' }));
+        line(r.launcher, r.launcher ? 'Abierta desde el menú de apps' : 'Abierta en el navegador',
+          r.launcher ? '' : 'repítela desde el menú de apps');
+        line(r.netFunctions.length > 0, 'Funciones de red propias de la TV',
+          r.netFunctions.length ? r.netFunctions.join(', ') : 'ninguna');
         body.appendChild(el('h3', { text: 'Camino 2: YouTube para TV con el inyector' }));
         body.appendChild(el('p', { text: 'Se revisa desde tu celular o computadora: python bridge/inyector.py --diagnostico' }));
-        body.appendChild(el('h3', { text: 'Funciones de la TV' }));
-        body.appendChild(el('p.diag-fns', { text: (r.tvFunctions.length ? r.tvFunctions.join(', ') : 'ninguna') +
-          (r.netFunctions.length ? ' · de red: ' + r.netFunctions.join(', ') : '') }));
-        body.appendChild(el('p.diag-small', { text: (r.launcher ? 'Abierta desde el menú de apps' : 'Abierta en el navegador') +
-          ' · ' + r.ua }));
+        body.appendChild(el('h3', { text: 'Esta TV' }));
+        var facts = [];
+        for (var k in r.tv) if (r.tv.hasOwnProperty(k)) facts.push(k + ': ' + r.tv[k]);
+        body.appendChild(el('p.diag-small', { text: (facts.length ? facts.join(' · ') + ' · ' : '') + r.ua }));
+        body.appendChild(el('h3', { text: 'Todas las funciones de la TV (' + r.tvFunctions.length + ')' }));
+        body.appendChild(el('p.diag-fns', { text: r.tvFunctions.length ? r.tvFunctions.join(', ') : 'ninguna' }));
         VT.nav.focus(close);
       });
       return h;

@@ -460,3 +460,5 @@ html.t-light .dialog .kbd .key.focus { background: #0f0f0f; color: #fff; }
 .diag-line.no .diag-mark { color: #ff4e45; }
 .diag-fns, .diag-small { font-size: 1.9rem; opacity: .8; word-break: break-all; }
 .dialog .diag { max-height: 62vh; overflow-y: auto; }
+.diag-foot { display: flex; align-items: center; }
+.diag-hint { margin-left: 2.4rem; font-size: 2rem; opacity: .7; }
