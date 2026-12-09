@@ -45,7 +45,7 @@
     }, function (err) {
       if (!alive()) return;
       u.empty(status);
-      status.appendChild(el('div.empty', { text: 'No se pudo cargar: ' + err.message }));
+      status.appendChild(el('div.empty', { text: 'No se pudo cargar. ' + u.errorText(err) }));
     });
   }
 
@@ -92,7 +92,7 @@
       }, function (err) {
         if (!alive) return;
         u.empty(status);
-        status.appendChild(el('div.empty', { text: 'No se pudieron cargar las novedades: ' + err.message }));
+        status.appendChild(el('div.empty', { text: 'No se pudieron cargar las novedades. ' + u.errorText(err) }));
       });
     }
 
@@ -125,7 +125,7 @@
       row.loading();
       return VT.api.accountFeed(feed).then(function (p) {
         if (alive) row.set(p.items.slice(0, 40));
-      }, function (err) { if (alive) row.message('No se pudo cargar: ' + err.message); });
+      }, function (err) { if (alive) row.message('No se pudo cargar. ' + u.errorText(err)); });
     }
 
     function build() {

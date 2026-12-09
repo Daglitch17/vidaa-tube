@@ -44,7 +44,7 @@
           }, function (err) {
             if (!alive) return;
             if (err.kind === 'network') { poll(every * 2); return; }
-            fail('No se pudo iniciar sesión: ' + err.message);
+            fail('No se pudo iniciar sesión. ' + u.errorText(err));
           });
         }, every * 1000);
       }
@@ -64,7 +64,7 @@
           body.appendChild(el('p.wait', { text: 'Esperando… (el código dura ' + Math.round((r.expiresIn || 1800) / 60) + ' minutos)' }));
           poll(r.interval || 5);
         }, function (err) {
-          if (alive) fail('El puente no pudo pedir un código: ' + err.message);
+          if (alive) fail('El puente no pudo pedir un código. ' + u.errorText(err));
         });
       }
 
@@ -80,7 +80,7 @@
         VT.api.setAccount({ signedIn: false, name: '' });
         VT.ui.toast('Sesión cerrada');
         return true;
-      }, function (err) { VT.ui.toast('No se pudo cerrar la sesión: ' + u.esc(err.message)); return false; });
+      }, function (err) { VT.ui.toast('No se pudo cerrar la sesión. ' + u.esc(u.errorText(err))); return false; });
     });
   };
 })();

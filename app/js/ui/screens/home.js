@@ -53,7 +53,7 @@
           if (!alive) return;
           row.set(items.filter(function (v) { return !v.short || !VT.settings.get('hideShorts'); }).slice(0, 24));
           claimFocus();
-        }, function (err) { if (alive) row.message('No se pudieron cargar: ' + err.message); });
+        }, function (err) { if (alive) row.message('No se pudieron cargar. ' + u.errorText(err)); });
       };
     }
 
@@ -76,7 +76,7 @@
           if (!alive) return;
           subs.set(p.items.slice(0, 24));
           claimFocus();
-        }, function (err) { if (alive) subs.message('No se pudieron cargar: ' + err.message); });
+        }, function (err) { if (alive) subs.message('No se pudieron cargar. ' + u.errorText(err)); });
       }, function () {
         return VT.api.accountFeed('FEwhat_to_watch').then(function (p) {
           if (!alive) return;
@@ -93,7 +93,7 @@
           VT.nav.refresh();
         }, function (err) {
           if (!alive) return;
-          holders[0].message('No se pudieron cargar las recomendaciones: ' + err.message);
+          holders[0].message('No se pudieron cargar las recomendaciones. ' + u.errorText(err));
           holders.slice(1).forEach(function (h) { u.remove(h.el); });
         });
       }];
@@ -108,7 +108,7 @@
           if (!alive) return;
           row.set(p.items.filter(function (it) { return it.type === 'video'; }).slice(0, 20));
           claimFocus();
-        }, function (err) { if (alive) row.message('No se pudo cargar: ' + err.message); });
+        }, function (err) { if (alive) row.message('No se pudo cargar. ' + u.errorText(err)); });
       };
     }
 

@@ -78,7 +78,7 @@
         if (mine !== token) return;
         loading = false;
         u.empty(status);
-        status.appendChild(el('div.empty', { text: 'No se pudo buscar: ' + err.message }));
+        status.appendChild(el('div.empty', { text: 'No se pudo buscar. ' + u.errorText(err) }));
       });
     }
 

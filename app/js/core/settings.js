@@ -47,6 +47,8 @@
     sbMinDuration: 0,             // SB_SEGMENT_MIN_DURATION
     sbCategories: {},
     ytHistory: true,              // signed in: what you watch goes to your YouTube history
+    speed: 1,                     // the last speed chosen in the player (kept for the next videos)
+    subtitleChoice: '',           // the last subtitles chosen: a language, 'off', or '' (the setting decides)
     ryd: true,                    // Return YouTube Dislike's counts
     dearrow: 'off',               // off | titles | both (titles and thumbnails)
     theme: 'dark',                // dark | light | black

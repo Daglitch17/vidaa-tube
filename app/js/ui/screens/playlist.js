@@ -94,7 +94,7 @@
         if (!alive) return;
         loading = false;
         u.empty(status);
-        status.appendChild(el('div.empty', { text: 'No se pudo abrir la lista: ' + err.message }));
+        status.appendChild(el('div.empty', { text: 'No se pudo abrir la lista. ' + u.errorText(err) }));
       });
     }
 

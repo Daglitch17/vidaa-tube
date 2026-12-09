@@ -22,7 +22,7 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -85,8 +85,10 @@ class Bridge(object):
         self.yt.ytdlp_mode = ytdlp_mode
         self.tracking = TTLCache(6 * 3600)
         self.pages = TTLCache(600)
-        self.feeds = TTLCache(600)
+        self.feeds = TTLCache(900)   # a channel's public feed is read again after 15 minutes (Playtube)
         self.pool = ThreadPoolExecutor(max_workers=6)
+        # the followed channels' feeds two at a time: a burst of requests is what YouTube's bot check looks for
+        self.feed_pool = ThreadPoolExecutor(max_workers=2)
         self.started = time.time()
         self.lan_url = ""
         self.log_file = None
@@ -322,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
                 return []
 
         items = []
-        for result in b.pool.map(one, ids):
+        for result in b.feed_pool.map(one, ids):
             items.extend(result)
         items.sort(key=lambda v: v.get("publishedAt") or "", reverse=True)
         return items[:120]

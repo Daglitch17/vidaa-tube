@@ -398,3 +398,21 @@ html.square .pl-head .pl-cover, html.square .p-next, html.square .signin .code {
 html.square .bar, html.square .bar .played, html.square .bar .buf { border-radius: 0; }
 html.no-anim *, html.no-anim *::after { -webkit-transition: none !important; transition: none !important; }
 html.no-anim .search-query .caret { -webkit-animation: none; animation: none; }
+
+/* --- the player stays dark in every theme: the video is behind it -------------------------------------------- */
+html.t-light .screen.player, html.t-light .player .message h2 { color: #fff; }
+html.t-light .player .message p { color: #ddd; }
+html.t-light .player .row-title, html.t-light .player .card .title, html.t-light .player .card.focus .title { color: #f1f1f1; }
+html.t-light .player .card .meta { color: #aaa; }
+html.t-light .player .card .thumb { background: #272727; }
+html.t-light .player .card.focus .thumb { box-shadow: 0 0 0 .5rem #f1f1f1; }
+html.t-light .player .btn { background: #272727; color: #f1f1f1; }
+html.t-light .player .btn.primary { background: #f1f1f1; color: #0f0f0f; }
+html.t-light .player .btn.focus { background: #fff; color: #0f0f0f; }
+html.t-light .player .row-arrow.prev, html.t-light .player .row-arrow.next { background: none; color: #fff; }
+
+/* --- the on-screen keyboard in the light theme's dialogs ------------------------------------------------------ */
+html.t-light .dialog .kbd .key.focus { background: #0f0f0f; color: #fff; }
+
+/* --- a focused button always shows a ring, so two dark buttons side by side can be told apart ------------------ */
+.btn.focus { box-shadow: 0 0 0 .4rem #3ea6ff; }

@@ -17,8 +17,10 @@
     var follow = el('div.btn.primary', { 'data-f': true });
     var TABS = [['videos', 'Videos'], ['live', 'En vivo'], ['playlists', 'Listas']];
     var tab = 'videos';
-    var tabs = el('div.tabs', { 'data-group': true }, TABS.map(function (t) {
-      var b = el('div.tab' + (t[0] === tab ? '.on' : ''), { 'data-f': true, text: t[1] });
+    var tabs = el('div.tabs', { 'data-group': true }, TABS.map(function (t, i) {
+      // the last tab keeps the focus on → instead of jumping down into the videos
+      var b = el('div.tab' + (t[0] === tab ? '.on' : ''),
+        { 'data-f': true, text: t[1], 'data-nav-right': i === TABS.length - 1 ? 'none' : null });
       b.vtActivate = function () { switchTab(t[0]); };
       b.vtTab = t[0];
       return b;
@@ -92,7 +94,7 @@
         if (!alive || asked !== tab) return;
         loading = false;
         u.empty(status);
-        status.appendChild(el('div.empty', { text: 'No se pudo abrir el canal: ' + err.message }));
+        status.appendChild(el('div.empty', { text: 'No se pudo abrir el canal. ' + u.errorText(err) }));
       });
     }
 

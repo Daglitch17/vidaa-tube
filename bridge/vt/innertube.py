@@ -518,17 +518,21 @@ class InnerTube(object):
         return chosen
 
     def _blocked_message(self):
+        """What the TV says when the bot check refuses: it flags the connection, not the video, so YouTube's own
+        words ("sign in to confirm you're not a bot") would send you to a sign-in that changes nothing (Playtube)."""
         from . import ytdlp
-        text = "YouTube pidió confirmar que no eres un bot."
+        text = ("La protección contra bots de YouTube está rechazando los videos pedidos desde tu conexión a "
+                "internet. El bloqueo viene de YouTube y se quita solo, casi siempre en unas horas; iniciar sesión "
+                "en VidaaTube no lo quita, y mientras dure el puente le pregunta menos a YouTube.")
         if self.ytdlp is None or not ytdlp.available():
-            return text + (" Instala yt-dlp en tu computadora (en CachyOS: sudo pacman -S yt-dlp yt-dlp-ejs deno) "
-                           "y vuelve a abrir el puente: el puente lo usará cuando YouTube lo rechace.")
+            return text + (" Para seguir viendo videos mientras tanto, instala yt-dlp en tu computadora (en CachyOS: "
+                           "sudo pacman -S yt-dlp yt-dlp-ejs deno) y vuelve a abrir el puente.")
         if self.ytdlp_mode == "never":
-            return text + " Quita --yt-dlp no al abrir el puente para usar yt-dlp."
+            return text + " Abre el puente sin --yt-dlp no para que pruebe con yt-dlp."
         if not (self.ytdlp.cookies_file or self.ytdlp.cookies_browser):
-            return text + (" Abre el puente con --cookies-navegador firefox (o chrome) para usar tu sesión de "
-                           "YouTube de ese navegador, o espera unos minutos.")
-        return text + " Espera unos minutos; si sigue, abre YouTube en ese navegador y vuelve a iniciar sesión."
+            return text + (" yt-dlp también fue rechazado: abre el puente con --cookies-navegador firefox para que "
+                           "use tu sesión de YouTube de Firefox.")
+        return text + " yt-dlp también fue rechazado, aun con tu sesión del navegador: vuelve a intentarlo más tarde."
 
     def _from_invidious(self, video_id):
         """Playtube's last resort: an Invidious instance, which proxies the video itself (local=true)."""

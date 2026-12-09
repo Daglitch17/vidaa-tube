@@ -162,6 +162,37 @@
   };
   u.getJSON = function (url, opts) { return u.http('GET', url, opts); };
 
+  /* An error as words for the screen: the bridge's and YouTube's own sentences when they are meant for people,
+     else what happened in plain words (the technical detail stays in the log). */
+  var TECHNICAL = /HTTP \d{3}|not JSON|no such|endpoint|Errno|Traceback|timed out|reply larger|\bNone\b|^[a-z_]+: /;
+  u.errorText = function (err) {
+    err = err || {};
+    var msg = String(err.message || '').replace(/^\s+|\s+$/g, '');
+    var human = msg && !TECHNICAL.test(msg) && msg.length < 400;
+    switch (err.kind) {
+      case 'network':
+        if (!err.status) return 'Sin conexión con el puente. Revisa que siga abierto en tu computadora y que estén en la misma red.';
+        return 'El puente no pudo conectarse con YouTube. Revisa el internet de tu computadora.';
+      case 'blocked':
+        return human ? msg : 'YouTube está rechazando las peticiones de tu conexión por ahora. Vuelve a intentarlo más tarde.';
+      case 'age':
+        return 'Este video tiene restricción de edad: YouTube solo lo muestra a una cuenta que confirmó su edad.';
+      case 'login':
+        return human ? msg : 'Inicia sesión en Ajustes › Cuenta de YouTube.';
+      case 'auth':
+        return 'YouTube no aceptó la sesión. Vuelve a iniciar sesión en Ajustes › Cuenta de YouTube.';
+      case 'unavailable':
+        return human ? msg : 'No está disponible.';
+      case 'bad':
+        return 'YouTube respondió algo que el puente no esperaba. Si sigue pasando, actualiza VidaaTube.';
+      case 'setup':
+        return human ? msg : 'No hay una fuente de videos.';
+    }
+    if (err.status === 404) return 'No se encontró.';
+    if (err.status >= 500) return 'El puente tuvo un problema. Vuelve a intentarlo.';
+    return human ? msg : 'Algo salió mal. Vuelve a intentarlo.';
+  };
+
   u.loadScript = function (src) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');

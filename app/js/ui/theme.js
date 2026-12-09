@@ -44,8 +44,12 @@
     out.push('.bar .played,.card .watched i{background:' + barFill + '}');
     out.push('.bar .knob{background:' + knob + '}');
     out.push('.opt .check,.chap-card .t,.set-row .val .on{color:' + accent + '}');
-    out.push('.btn.primary.focus{box-shadow:0 0 0 .4rem ' + accent + '}');
-    out.push('.kbd .key.go,.signin .code{background:' + accent + ';color:' + inkOn(accent) + '}');
+    // "html body" first: more specific than the themes' own rules (html.t-light ...)
+    out.push('html body .btn.focus,html body .btn.primary.focus{box-shadow:0 0 0 .4rem ' + accent + '}');
+    out.push('html body .kbd .key.go,html body .dialog .kbd .key.go,.signin .code{background:' + accent + ';color:' +
+             inkOn(accent) + '}');
+    out.push('html body .kbd .key.go.focus,html body .dialog .kbd .key.go.focus{background:' +
+             (S.get('theme') === 'light' ? '#0f0f0f;color:#fff' : '#f1f1f1;color:#0f0f0f') + '}');
     out.push('.search-query .caret,.p-like.on .fill{background:' + accent + '}');
     out.push('.p-like.on{color:' + accent + '}');
     if (S.get('focusStyle') === 'accent') {

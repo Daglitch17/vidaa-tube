@@ -68,8 +68,8 @@ python -m pytest bridge/tests
 node tests/sponsorblock.test.js
 ```
 
-Con `python bridge/vidaatube.py --mock --port 8790` abierto, `python tests/e2e_demo.py` y `python tests/e2e_extras.py`
-prueban la app en Chrome.
+Con `python bridge/vidaatube.py --mock --port 8790` abierto, `python tests/e2e_demo.py`, `python tests/e2e_extras.py`
+y `python tests/e2e_player.py` prueban la app en Chrome.
 
 ## Licencia
 

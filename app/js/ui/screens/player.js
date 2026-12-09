@@ -20,7 +20,10 @@
   var SEEK_COMMIT_MS = 700;
   var UNDO_MS = 6000;
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-  var REPORT_MS = 30000;            // how often the part watched goes to your YouTube history
+  // how often the part watched goes to your YouTube history: every 2 minutes, as Playtube since its 1.2.0 (with a
+  // part every 30 s a signed-in console was refused by YouTube's bot check after a few hours of autoplay)
+  var REPORT_MS = 120000;
+  var playedIds = VT.playedThisSession = {};  // videos played since the app started: autoplay does not go back to them
 
   /* a client playback nonce, as YouTube's players make one per playback */
   function cpn() {
@@ -95,7 +98,7 @@
     var alive = true, uiOn = false, panelOn = false, statsOn = false, failed = false;
     var uiTimer = null, tick = null, saveTimer = null, nextTimer = null, flashTimer = null;
     var seekTo = null, seekTimer = null, seekCount = 0, seekLast = 0;
-    var retries = 0, subTrack = -1, speed = 1;
+    var retries = 0, subTrack = -1, speed = +S.get('speed') || 1;
     var pillKind = '', skipSeg = null, highlightSeg = null, undoUntil = 0, undoTimer = null;
     var votes = null, state = null;          // {likes, dislikes} from Return YouTube Dislike; your rating
     var report = { cpn: cpn(), started: false, from: 0, last: 0, timer: null };
@@ -123,7 +126,7 @@
 
     /* the one button SponsorBlock puts on screen: skip, go to the highlight, or undo the last skip */
     function drawPill() {
-      var kind = skipSeg ? 'skip' : (highlightSeg ? 'highlight' : (Date.now() < undoUntil && sb.undoSegment ? 'undo' : ''));
+      var kind = failed ? '' : (skipSeg ? 'skip' : (highlightSeg ? 'highlight' : (Date.now() < undoUntil && sb.undoSegment ? 'undo' : '')));
       pillKind = kind;
       if (!kind || panelOn) {
         pill.className = 'p-pill' + (VT.nav.current() === pill ? ' focus' : '');
@@ -354,7 +357,7 @@
         VT.ui.toast(to === 'like' ? 'Te gusta este video' : (to === 'dislike' ? 'No te gusta este video' : 'Calificación quitada'));
       }, function (err) {
         setRating(to, old);
-        VT.ui.toast('No se pudo calificar: ' + u.esc(err.message));
+        VT.ui.toast('No se pudo calificar. ' + u.esc(u.errorText(err)));
       });
     }
     likeBtn.vtActivate = function () { rate('like'); };
@@ -419,7 +422,12 @@
     function speedMenu() {
       VT.ui.menu('Velocidad', SPEEDS.map(function (r) {
         return { label: r === 1 ? 'Normal' : r + 'x', checked: speed === r,
-                 onSelect: function () { speed = r; engine.setRate(r); drawUI(); } };
+                 onSelect: function () {
+                   speed = r;
+                   engine.setRate(r);
+                   if (!engine.isLive()) S.set('speed', r);       // the next videos keep it
+                   drawUI();
+                 } };
       }));
     }
 
@@ -462,7 +470,7 @@
       if (VT.api.signedIn()) {
         items.push({ label: 'Guardar en Ver más tarde', onSelect: function () {
           VT.api.watchLater(id).then(function () { VT.ui.toast('Guardado en <b>Ver más tarde</b>'); },
-            function (err) { VT.ui.toast('No se pudo guardar: ' + u.esc(err.message)); });
+            function (err) { VT.ui.toast('No se pudo guardar. ' + u.esc(u.errorText(err))); });
         } });
       }
       var cid = meta.channelId || item.channelId;
@@ -473,7 +481,7 @@
             VT.api.subscribe(state.channelId || cid, !subscribed).then(function () {
               state.subscribed = !subscribed;
               VT.ui.toast(subscribed ? 'Suscripción cancelada' : 'Te suscribiste a <b>' + u.esc(meta.channel) + '</b>');
-            }, function (err) { VT.ui.toast('No se pudo: ' + u.esc(err.message)); });
+            }, function (err) { VT.ui.toast('No se pudo cambiar la suscripción. ' + u.esc(u.errorText(err))); });
           } });
       }
       if (cid) {
@@ -549,10 +557,25 @@
 
     // ---- the end -------------------------------------------------------------------------------------------
     function onEnded() {
+      var d = (meta && meta.duration) || 0, at = engine.time();
+      if (meta && !meta.live && d > 30 && at < d - 15 && retries < 3) {
+        // YouTube cut the stream on the way: not the end, start again from where it was (Playtube 1.2.0)
+        VT.log.warn('el video terminó antes de tiempo en', at, 'de', d, '-> de nuevo');
+        retries++;
+        engine.unload();
+        start(true, at);
+        return;
+      }
       save(true);
       sendWatch();
+      if (!queue && (!next || !next.related || !next.related.length) && S.get('autoplay') && !onEnded.asked) {
+        // the page of more videos never came: asked again, for what plays next
+        onEnded.asked = true;
+        VT.api.next(id).then(function (n) { if (alive) { next = n; if (n.related.length) onEnded(); } }, function () {});
+      }
       var inList = queue && queue.items[queue.index + 1];
-      var up = inList || (next && next.related && next.related.filter(function (v) { return !v.live; })[0]);
+      var fresh = next && next.related ? next.related.filter(function (v) { return !v.live && !playedIds[v.id]; }) : [];
+      var up = inList || fresh[0] || (next && next.related && next.related.filter(function (v) { return !v.live; })[0]);
       if (!up || (!inList && !S.get('autoplay'))) { showUI(true); return; }
       var left = 6;
       function draw() {
@@ -587,12 +610,16 @@
     }
 
     // ---- loading -------------------------------------------------------------------------------------------
-    function fail(message) {
+    function fail(message, titleText) {
       failed = true;
       hideUI();
+      skipSeg = highlightSeg = null;
+      undoUntil = 0;
+      drawPill();
+      cancelNext();
       spinner.className = 'spinner p-spinner';
       u.empty(errorBox);
-      errorBox.appendChild(VT.ui.message('No se pudo reproducir', message, [
+      errorBox.appendChild(VT.ui.message(titleText || 'No se pudo reproducir', message, [
         { label: 'Reintentar', fn: function () { u.empty(errorBox); failed = false; start(true); } },
         { label: 'Volver', fn: function () { VT.app.back(); } }
       ]));
@@ -619,19 +646,24 @@
           spinner.className = 'spinner p-spinner';
           showUI(true);
           if (resumed) VT.ui.toast('Continuando desde <b>' + u.time(startAt) + '</b>', 3500);
-          if (S.get('subtitles') && subTrack < 0) autoSubtitles();
-          else if (subTrack >= 0) setSubtitles(subTrack, true);
+          if ((S.get('subtitles') || (S.get('subtitleChoice') && S.get('subtitleChoice') !== 'off')) && subTrack < 0) {
+            autoSubtitles();
+          } else if (subTrack >= 0) {
+            setSubtitles(subTrack, true);
+          }
+          if (m.live) speed = 1;
+          if (speed !== 1) engine.setRate(speed);
+          playedIds[id] = true;
           drawMarks();
         });
       }).catch(function (err) {
         if (!alive) return;
-        VT.log.warn('no se pudo reproducir', id, err && err.message);
-        var msg = (err && err.message) || 'Error desconocido';
-        if (err && err.kind === 'age') msg = 'YouTube pide iniciar sesión para ver este video (restricción de edad).';
-        if (err && err.kind === 'blocked' && msg.indexOf('YouTube pidió') !== 0) {
-          msg = 'YouTube rechazó la petición ("' + msg + '"). Espera unos minutos y reintenta.';
-        }
-        fail(msg);
+        VT.log.warn('no se pudo reproducir', id, err && err.kind, err && err.message);
+        var kind = err && err.kind;
+        // the bot check flags the connection, not the video: its own words ("sign in to confirm...") would send
+        // you to a sign-in that changes nothing (Playtube's lesson)
+        fail(u.errorText(err), kind === 'blocked' ? 'YouTube bloquea tu conexión por ahora'
+          : (kind === 'age' ? 'Video con restricción de edad' : (kind === 'network' ? 'Sin conexión' : null)));
       });
     }
 
@@ -676,7 +708,9 @@
     // ---- subtitles ---------------------------------------------------------------------------------------------
     function autoSubtitles() {
       var tracks = (meta && meta.captions) || [];
-      var lang = S.get('subtitleLang') || 'es';
+      var choice = S.get('subtitleChoice');
+      if (choice === 'off') return;
+      var lang = choice || S.get('subtitleLang') || 'es';
       for (var i = 0; i < tracks.length; i++) if (tracks[i].lang.indexOf(lang) === 0 && !tracks[i].auto) return setSubtitles(i, true);
       for (var j = 0; j < tracks.length; j++) if (tracks[j].lang.indexOf(lang) === 0) return setSubtitles(j, true);
     }
@@ -684,11 +718,12 @@
     function setSubtitles(i, quiet) {
       subTrack = i;
       drawUI();
+      if (!quiet) S.set('subtitleChoice', i < 0 ? 'off' : (meta.captions[i].lang || '').split('-')[0]);
       if (i < 0) { subs.clear(); if (!quiet) VT.ui.toast('Subtítulos desactivados'); return; }
       var track = meta.captions[i];
       subs.load(track.url).then(function (n) {
         if (!quiet) VT.ui.toast('Subtítulos: <b>' + u.esc(track.name || track.lang) + '</b>' + (n ? '' : ' (vacíos)'));
-      }, function (err) { VT.ui.toast('No se pudieron cargar los subtítulos: ' + u.esc(err.message)); });
+      }, function (err) { VT.ui.toast('No se pudieron cargar los subtítulos. ' + u.esc(u.errorText(err))); });
     }
 
     // ---- the video element -----------------------------------------------------------------------------------
@@ -715,9 +750,10 @@
       } else if (retries === 2 && meta && meta.progressive && engine.mode === 'dash') {
         VT.log.warn('error fatal otra vez, usando el archivo 360p');
         engine.unload();
-        engine._loadPlain(meta.progressive, at, 'progresivo (respaldo)').catch(function (err) { fail(err.message); });
+        engine._loadPlain(meta.progressive, at, 'progresivo (respaldo)').catch(function (err) { fail(u.errorText(err)); });
       } else {
-        fail(e.message);
+        fail('La TV no pudo seguir reproduciendo este video' + (e.code ? ' (código ' + e.code + ')' : '') +
+             '. Vuelve a intentarlo; si pasa con todos los videos, baja la calidad máxima en Ajustes.');
       }
     });
 

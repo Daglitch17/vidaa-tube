@@ -428,7 +428,7 @@ def test_bot_check_everywhere_goes_to_ytdlp(upstream):
         bare = fresh_yt(upstream)
         with pytest.raises(innertube.YTError) as err:
             bare.streams("mockVid0012", 1080, "avc1")
-        assert err.value.kind == "blocked" and "yt-dlp" in err.value.message
+        assert err.value.kind == "blocked" and "yt-dlp" in err.value.message and "unas horas" in err.value.message
         # yt-dlp refused too: the advice is the browser's cookies
         both = fresh_yt(upstream)
         both.ytdlp = FakeYtDlp(upstream, error=innertube.YTError("blocked", "Sign in to confirm you're not a bot"))
