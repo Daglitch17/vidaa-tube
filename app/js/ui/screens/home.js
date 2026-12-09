@@ -21,11 +21,22 @@
     }
 
     function setupMessage() {
-      page.appendChild(VT.ui.message('No hay una fuente de videos',
-        (VT.api.error ? VT.api.error + '. ' : '') +
-        'Abre la app desde el puente (python bridge/vidaatube.py en tu computadora) o configura una instancia de Invidious en Ajustes.',
-        [{ label: 'Reintentar', fn: function () { VT.app.restart(); } },
-         { label: 'Ajustes', fn: function () { VT.app.go('settings'); } }]));
+      var actions = [];
+      var bridge = VT.api.bridgeToOpen;
+      if (bridge) {
+        actions.push({ label: 'Abrir el puente', fn: function () {
+          window.location.href = bridge.replace(/\/+$/, '') + '/' + (VT.install.launched() ? '?launcher=1' : '');
+        } });
+      }
+      actions.push({ label: 'Reintentar', fn: function () { VT.app.restart(); } });
+      actions.push({ label: 'Ajustes', fn: function () { VT.app.go('settings'); } });
+      var text = VT.api.hosted() && !bridge
+        ? 'Esta copia de VidaaTube está en internet. Para los videos necesita el puente de tu computadora: abre la ' +
+          'dirección que muestra el puente (http://…:8787) o escríbela en Ajustes › Dirección del puente. También ' +
+          'puedes usar una instancia de Invidious.'
+        : (VT.api.error ? VT.api.error + '. ' : '') +
+          'Abre la app desde el puente (python bridge/vidaatube.py en tu computadora) o configura una instancia de Invidious en Ajustes.';
+      page.appendChild(VT.ui.message('No hay una fuente de videos', text, actions));
     }
 
     function continueRow() {

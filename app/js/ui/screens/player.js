@@ -3,6 +3,9 @@
 
    Controls hidden:  OK pause/play (or the SponsorBlock button on screen) · ◀ ▶ seek 10 s · ▲ ▼ show the controls ·
                      Back leave the video.
+   Seeking (as YouTube's TV app): ◀ ▶ move a preview of the picture at that point, with its chapter; OK goes there
+                     (also by itself after a few seconds), Back cancels and the video goes on; ▲ the chapters,
+                     each with its picture (◀ ▶ choose, OK go, ▼ back to the bar, Back cancel).
    Controls shown:   the bar has the focus: ◀ ▶ seek (faster the longer you hold), OK pause/play · ▼ the buttons
                      (−10 s, pause, +10 s, subtitles, speed, quality, more) · ▼ again: more videos and chapters ·
                      ▲ the Back button at the top · Back hides the controls.
@@ -17,7 +20,7 @@
   var S = VT.settings;
 
   var UI_MS = 5000;
-  var SEEK_COMMIT_MS = 700;
+  var SEEK_COMMIT_MS = 3000;        // a seek not confirmed with OK happens by itself after this (Back cancels it)
   var UNDO_MS = 6000;
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   // how often the part watched goes to your YouTube history: every 2 minutes, as Playtube since its 1.2.0 (with a
@@ -56,9 +59,13 @@
     var subline = el('div.p-sub', { text: item.channel || '' });
     var info = el('div.p-info', null, [avatar, el('div.p-titles', null, [title, subline])]);
     var buf = el('div.buf'), played = el('div.played'), knob = el('div.knob'), target = el('div.target');
+    var pvImg = el('div.pv-img'), pvChapter = el('div.pv-chap'), pvTime = el('div.pv-time');
+    var preview = el('div.p-preview', null, [pvImg, pvChapter, pvTime]);
+    var seekHint = el('div.p-seekhint');
+    var chapStrip = el('div.p-chapters');
     var marks = el('div');
     var bar = el('div.bar', null, [buf, marks, played, knob, target]);
-    var scrub = el('div.p-scrub', { 'data-f': true, 'data-nav-down': '#p-play' }, [bar]);
+    var scrub = el('div.p-scrub', { 'data-f': true, 'data-nav-down': '#p-play' }, [preview, bar, seekHint]);
     var nowText = el('span.now', { text: '0:00' }), chapterText = el('span.chapter'), durText = el('span.dur');
     var times = el('div.p-times', null, [nowText, chapterText, durText]);
 
@@ -82,7 +89,7 @@
       [rewindBtn, playBtn, forwardBtn, likeBtn, dislikeBtn, moreBtn, qualityBtn, speedBtn, ccBtn]);
     var moreHint = el('div.p-more', { 'data-f': true, html: (queue ? 'Lista y más videos ' : 'Más videos ') + u.icon('down') });
     var bottom = el('div.p-bottom', null, [info, scrub, times, buttons, moreHint]);
-    var uiBox = el('div.p-ui', null, [el('div.p-shade-top'), el('div.p-shade-bottom'), backBtn, bottom]);
+    var uiBox = el('div.p-ui', null, [el('div.p-shade-top'), el('div.p-shade-bottom'), backBtn, chapStrip, bottom]);
 
     var pill = el('div.p-pill', { 'data-f': true });
     var nextBox = el('div.p-next');
@@ -95,7 +102,8 @@
     var engine = new VT.Engine(video);
     var subs = new VT.Subtitles(subsBox);
     var meta = null, next = null;
-    var alive = true, uiOn = false, panelOn = false, statsOn = false, failed = false;
+    var alive = true, uiOn = false, panelOn = false, statsOn = false, failed = false, chaptersOn = false;
+    var story = null;                                            // the seek previews (storyboard), when there are
     var uiTimer = null, tick = null, saveTimer = null, nextTimer = null, flashTimer = null;
     var seekTo = null, seekTimer = null, seekCount = 0, seekLast = 0;
     var retries = 0, subTrack = -1, speed = +S.get('speed') || 1;
@@ -174,6 +182,7 @@
     // ---- showing the controls ----------------------------------------------------------------------------------
     function showUI(focusBar) {
       if (failed) return;
+      preloadStory();
       var was = uiOn;
       uiOn = true;
       root.classList.add('ui');
@@ -185,7 +194,7 @@
     function bump() {
       if (uiTimer) clearTimeout(uiTimer);
       uiTimer = setTimeout(function () {
-        if (!engine.paused() && seekTo === null && !panelOn && isTop()) hideUI();
+        if (!engine.paused() && seekTo === null && !panelOn && !chaptersOn && isTop()) hideUI();
         else bump();
       }, UI_MS);
     }
@@ -233,13 +242,7 @@
       buf.style.width = (d ? u.clamp(engine.bufferedEnd() / d * 100, 0, 100) : 0) + '%';
       var ch = chapterAt(t), seg = sb.segmentAt(t);
       chapterText.textContent = seg ? '• ' + (S.category(seg.category) || {}).label : (ch ? '• ' + ch.title : '');
-      if (seekTo !== null) {
-        target.className = 'target on';
-        target.style.left = pct + '%';
-        target.textContent = live ? '−' + u.time(Math.max(0, engine.range().end - seekTo)) : u.time(seekTo);
-      } else {
-        target.className = 'target';
-      }
+      drawPreview(pct, live);
       var paused = engine.paused();
       if (playBtn.vtPaused !== paused) {
         playBtn.vtPaused = paused;
@@ -270,6 +273,102 @@
         'sponsor    ' + sb.segments.length + ' segmentos',
         'velocidad  ' + engine.rate() + 'x'
       ].join('\n');
+    }
+
+    // ---- the preview of where a seek goes (YouTube's storyboard pictures) -----------------------------------
+    /* paints the storyboard picture of second t into a box, scaled to its width */
+    function paintFrame(box, t) {
+      if (!story || !story.sheets || !story.sheets.length) { box.className = box.className.replace(/ ?has-pic/, ''); return false; }
+      var per = story.cols * story.rows;
+      var index = Math.max(0, Math.min(story.count - 1, Math.floor(t * 1000 / story.interval)));
+      var sheet = Math.min(story.sheets.length - 1, Math.floor(index / per));
+      var cell = index % per, col = cell % story.cols, row = Math.floor(cell / story.cols);
+      var w = box.clientWidth || 320, h = w * story.height / story.width;
+      box.style.backgroundImage = 'url("' + VT.api.img(story.sheets[sheet]) + '")';
+      box.style.backgroundSize = (w * story.cols) + 'px auto';
+      box.style.backgroundPosition = (-col * w) + 'px ' + (-row * h) + 'px';
+      if (box.className.indexOf('has-pic') < 0) box.className += ' has-pic';
+      return true;
+    }
+    /* the sheets, fetched ahead so the preview shows at once */
+    function preloadStory() {
+      if (!story || story.loaded) return;
+      story.loaded = true;
+      story.sheets.slice(0, 40).forEach(function (src) { var img = new Image(); img.src = VT.api.img(src); });
+    }
+
+    function drawPreview(pct, live) {
+      if (seekTo === null || chaptersOn) {
+        preview.className = 'p-preview';
+        seekHint.className = 'p-seekhint';
+        return;
+      }
+      var w = bar.clientWidth || 1;
+      var half = (preview.offsetWidth || 320) / 2;
+      preview.style.left = Math.max(half, Math.min(w - half, w * pct / 100)) + 'px';
+      preview.className = 'p-preview on';
+      var pic = !live && paintFrame(pvImg, seekTo);
+      pvImg.style.display = pic ? '' : 'none';
+      var ch = !live && chapterAt(seekTo);
+      pvChapter.textContent = ch ? ch.title : '';
+      pvTime.textContent = live ? '−' + u.time(Math.max(0, engine.range().end - seekTo)) : u.time(seekTo);
+      var chs = (next && next.chapters) || [];
+      seekHint.textContent = 'OK para ir · Atrás para cancelar' + (chs.length > 1 ? ' · ▲ capítulos' : '');
+      seekHint.className = 'p-seekhint on';
+    }
+
+    // ---- the chapters, each with its picture (▲ from the bar) -----------------------------------------------
+    function chapterCard(c, onSelect) {
+      var pic = el('div.pc-img');
+      var card = el('div.pc-card', { 'data-f': true }, [pic, el('div.pc-t', { text: u.time(c.start) }),
+        el('div.pc-n', { text: c.title })]);
+      card.vtActivate = function () { onSelect(c); };
+      card.vtPaint = function () { paintFrame(pic, c.start + Math.min(2, Math.max(0, (c.end || c.start + 4) - c.start) / 2)); };
+      return card;
+    }
+    function openChapters() {
+      var chs = (next && next.chapters) || [];
+      if (chs.length < 2 || engine.isLive()) return false;
+      if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; }
+      var from = seekTo !== null ? seekTo : engine.time();
+      var current = chapterAt(from) || chs[0];
+      u.empty(chapStrip);
+      var row = VT.ui.row('Capítulos');
+      var focusCard = null, cards = [];
+      chs.forEach(function (c, i) {
+        var withEnd = { start: c.start, end: i + 1 < chs.length ? chs[i + 1].start : engine.duration(), title: c.title };
+        var card = chapterCard(withEnd, function () {
+          seekTo = c.start;
+          closeChapters(true);
+          commitSeek();
+        });
+        card.vtFocus = function () { seekTo = c.start; drawUI(); };
+        row.add(card);
+        cards.push(card);
+        if (c === current) focusCard = card;
+      });
+      chapStrip.appendChild(row.el);
+      chaptersOn = true;
+      root.classList.add('chapters');
+      cards.forEach(function (card) { card.vtPaint(); });
+      VT.nav.focus(focusCard || cards[0]);
+      bump();
+      return true;
+    }
+    /* keep: the chapter chosen stays as the seek's target (▼), else the seek is cancelled (Back) */
+    function closeChapters(keep) {
+      chaptersOn = false;
+      root.classList.remove('chapters');
+      u.empty(chapStrip);
+      if (!keep) {
+        seekTo = null;
+      } else if (seekTo !== null) {
+        if (seekTimer) clearTimeout(seekTimer);
+        seekTimer = setTimeout(commitSeek, SEEK_COMMIT_MS);
+      }
+      VT.nav.focus(scrub, { noScroll: true });
+      drawUI();
+      bump();
     }
 
     // ---- seeking -------------------------------------------------------------------------------------------
@@ -391,6 +490,12 @@
     // ---- the buttons ---------------------------------------------------------------------------------------------
     backBtn.vtActivate = function () { VT.app.back(); };
     scrub.vtActivate = function () { if (seekTo !== null) commitSeek(); else toggle(); drawUI(); };
+    function cancelSeek() {
+      seekTo = null;
+      if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; }
+      drawUI();
+      VT.ui.toast('Sigue donde ibas', 1500);
+    }
     // with the pointer: a click on the bar seeks there
     scrub.addEventListener('click', function (e) {
       e.preventDefault();
@@ -508,13 +613,17 @@
       if (next.chapters && next.chapters.length) {
         var crow = VT.ui.row('Capítulos');
         var current = chapterAt(engine.time());
-        next.chapters.forEach(function (c) {
-          var card = el('div.chap-card', { 'data-f': true }, [el('div.t', { text: u.time(c.start) }), el('div.n', { text: c.title })]);
-          card.vtActivate = function () { engine.seek(c.start); closePanel(); };
+        var painted = [];
+        next.chapters.forEach(function (c, i) {
+          var withEnd = { start: c.start, end: i + 1 < next.chapters.length ? next.chapters[i + 1].start : engine.duration(),
+                          title: c.title };
+          var card = chapterCard(withEnd, function () { engine.seek(c.start); closePanel(); });
           crow.add(card);
+          painted.push(card);
           if (current === c) first = card;
         });
         panel.appendChild(crow.el);
+        setTimeout(function () { painted.forEach(function (card) { card.vtPaint(); }); }, 0);
       }
       if (queue) {
         var qrow = VT.ui.row((queue.shuffled ? 'Lista (aleatoria): ' : 'Lista: ') + (queue.title || '') +
@@ -631,6 +740,7 @@
       VT.api.video(id, { maxHeight: S.get('maxHeight'), codec: S.get('codec'), fresh: fresh }).then(function (m) {
         if (!alive) return;
         meta = m;
+        story = m.storyboard && m.storyboard.sheets && m.storyboard.sheets.length ? m.storyboard : null;
         title.textContent = daTitle || m.title || item.title;
         subline.textContent = m.channel || item.channel || '';
         var startAt = at || params.t || 0;
@@ -779,6 +889,13 @@
         case 'yellow': if (sb.undo()) VT.ui.toast('Salto deshecho'); return true;
         case 'red': statsOn = !statsOn; stats.className = 'p-stats' + (statsOn ? ' on' : ''); if (statsOn) drawStats(); return true;
       }
+      if (chaptersOn) {
+        bump();
+        if (name === 'back') { closeChapters(false); VT.ui.toast('Sigue donde ibas', 1500); return true; }
+        if (name === 'down') { closeChapters(true); return true; }
+        if (name === 'up') return true;
+        return false;                                              // ◀ ▶ among the chapters, OK goes
+      }
       if (panelOn) {
         bump();
         if (name === 'back') { closePanel(); return true; }
@@ -803,10 +920,11 @@
       if (cur2 === scrub) {
         if (name === 'left' || name === 'right') { seekBy(name === 'right' ? 1 : -1); return true; }
         if (name === 'enter') { scrub.vtActivate(); return true; }
+        if (name === 'up' && openChapters()) return true;
       }
       if (name === 'down' && cur2 && (buttons.contains(cur2) || cur2 === moreHint)) { openPanel(); return true; }
       if (name === 'back') {
-        if (seekTo !== null) { seekTo = null; if (seekTimer) clearTimeout(seekTimer); drawUI(); return true; }
+        if (seekTo !== null) { cancelSeek(); return true; }
         hideUI();
         return true;
       }

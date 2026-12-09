@@ -36,6 +36,14 @@
         var kind = tries[i][0], base = tries[i][1] || '';
         if (kind === 'invidious' && !base) return next(i + 1);
         if (kind === 'bridge' && !base && window.location.protocol === 'file:') return next(i + 1);
+        if (kind === 'bridge' && window.location.protocol === 'https:' && /^http:/i.test(base)) {
+          // a copy hosted on the web (https) cannot ask a bridge on http: the TV blocks it. The app is opened
+          // from the bridge's own address instead (api.bridgeToOpen, offered on the home screen).
+          api.bridgeToOpen = base;
+          api.error = 'Esta copia de VidaaTube está en internet (https) y la TV no la deja hablar con el puente (http)';
+          return next(i + 1);
+        }
+        if (kind === 'bridge' && !base && api.hosted()) return next(i + 1);
         var backend = kind === 'bridge' ? new VT.BridgeBackend(base) : new VT.InvidiousBackend(base);
         return backend.status().then(function (status) {
           api.backend = backend;
@@ -51,6 +59,9 @@
     },
 
     ready: function () { return !!api.backend; },
+    bridgeToOpen: '',
+    /* a copy served from the web (GitHub Pages), not by the bridge */
+    hosted: function () { return /\.github\.io$/i.test(window.location.hostname); },
 
     /* your YouTube account: only through the bridge, which keeps the token on the computer */
     account: { signedIn: false, name: '' },
@@ -115,6 +126,8 @@
       if (!url || !api.mock()) return url;
       var m = /\/vi\/([^\/]+)\//.exec(url);
       if (m) return '/mock/thumb/' + m[1] + '.svg';
+      var sb = /\/sb\/[^\/]+\/storyboard[^\/]*\/(M\d+)\.jpg/.exec(url);
+      if (sb) return '/mock/sb/' + sb[1] + '.jpg';
       var d = /dearrow-thumb.*videoID=([\w-]+)/.exec(url);
       if (d) return '/mock/thumb/da' + d[1] + '.svg';
       if (/ggpht\.com\/mock/.test(url)) return '/mock/avatar.svg';

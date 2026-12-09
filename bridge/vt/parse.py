@@ -489,7 +489,55 @@ def parse_player(doc):
         if url:
             reply["captions"].append({"url": url, "lang": at(track, "languageCode") or "",
                                       "name": text_of(at(track, "name")), "auto": at(track, "kind") == "asr"})
+    reply["storyboard"] = parse_storyboard(at(doc, "storyboards", "playerStoryboardSpecRenderer", "spec"),
+                                           reply["duration"])
     return reply
+
+
+MAX_PREVIEW_WIDTH = 320
+MAX_SHEETS = 200
+
+
+def parse_storyboard(spec, duration):
+    """YouTube's seek preview pictures ("storyboards"), after Playtube's parseStoryboard: from the spec
+    "base|w#h#count#cols#rows#interval#name#sigh|..." the largest level at most 320 pixels wide, with the address
+    of each of its sheets. None when there is none or it cannot be read."""
+    if not isinstance(spec, str) or not spec or len(spec) > 8192:
+        return None
+    parts = spec.split("|")
+    if len(parts) < 2 or not parts[0].startswith("https://"):
+        return None
+
+    def number(text):
+        return int(text) if text.isdigit() and len(text) <= 9 else -1
+
+    best = None
+    for level, part in enumerate(parts[1:]):
+        f = part.split("#")
+        if len(f) < 7:
+            continue
+        width, height, count, cols, rows, interval = [number(x) for x in f[:6]]
+        if min(width, height, count, cols, rows) <= 0 or interval < 0 or width > MAX_PREVIEW_WIDTH or \
+                width * cols > 4096 or height * rows > 4096:
+            continue
+        if interval == 0:  # spread over the video
+            if duration <= 0:
+                continue
+            interval = duration * 1000 // count
+        if best is None or width > best["width"]:
+            best = {"width": width, "height": height, "count": count, "cols": cols, "rows": rows,
+                    "interval": max(interval, 1), "level": level, "name": f[6], "sigh": f[7] if len(f) > 7 else ""}
+    if best is None:
+        return None
+    sheets = []
+    per_sheet = best["cols"] * best["rows"]
+    for sheet in range(min(MAX_SHEETS, (best["count"] + per_sheet - 1) // per_sheet)):
+        url = parts[0].replace("$L", str(best["level"])).replace("$N", best["name"].replace("$M", str(sheet)))
+        if best["sigh"]:
+            url += ("&" if "?" in url else "?") + "sigh=" + best["sigh"]
+        sheets.append(url)
+    return {"width": best["width"], "height": best["height"], "count": best["count"], "cols": best["cols"],
+            "rows": best["rows"], "interval": best["interval"], "sheets": sheets}
 
 
 # ---------------------------------------------------------------------------------------------------------------

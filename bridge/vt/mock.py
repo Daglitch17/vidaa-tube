@@ -120,6 +120,13 @@ class Media(object):
                 subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y"] + args + [path + ".tmp"],
                                check=True)
                 os.replace(path + ".tmp", path)
+        sheets = os.path.join(self.folder, "sb")
+        if not os.path.exists(os.path.join(sheets, "M1.jpg")):
+            # the seek previews: a picture every 2 s, 160x90, in sheets of 5x5 (as YouTube's storyboards)
+            os.makedirs(sheets, exist_ok=True)
+            subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i",
+                            os.path.join(self.folder, "v360.mp4"), "-vf", "fps=1/2,scale=160:90,tile=5x5",
+                            "-start_number", "0", "-q:v", "5", os.path.join(sheets, "M%d.jpg")], check=True)
         live = os.path.join(self.folder, "live", "index.m3u8")
         if not os.path.exists(live):
             os.makedirs(os.path.dirname(live), exist_ok=True)
@@ -552,6 +559,9 @@ class MockUpstream(object):
             "adPlacements": [{"adPlacementRenderer": {}}, {"adPlacementRenderer": {}}],
             "playerAds": [{"playerLegacyDesktopWatchAdsRenderer": {}}],
             "playbackTracking": tracking,
+            "storyboards": {"playerStoryboardSpecRenderer": {"spec": (
+                "https://i.ytimg.com/sb/%s/storyboard3_L$L/$N.jpg?sqp=mock|48#27#45#10#10#0#default#rs$A|"
+                "160#90#45#5#5#2000#M$M#rs$mock" % vid)}},
         }
 
     # -- the account ---------------------------------------------------------------------------------------------

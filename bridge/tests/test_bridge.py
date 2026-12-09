@@ -470,3 +470,17 @@ def test_a_tv_that_hangs_up_leaves_no_traceback(upstream, tmp_path, capsys):
         httpd.server_close()
     err = capsys.readouterr().err
     assert "Traceback" not in err and "ConnectionResetError" not in err
+
+
+def test_seek_previews(upstream, tmp_path):
+    spec = ("https://i.ytimg.com/sb/abcdefghijk/storyboard3_L$L/$N.jpg?sqp=x|48#27#100#10#10#0#default#rs$A|"
+            "80#45#100#10#10#2000#M$M#rs$B|160#90#100#5#5#2000#M$M#rs$C|400#225#100#3#3#2000#M$M#rs$D")
+    sb = parse.parse_storyboard(spec, 200)
+    assert (sb["width"], sb["cols"], sb["rows"], sb["interval"]) == (160, 5, 5, 2000)   # 400 wide is too large
+    assert len(sb["sheets"]) == 4 and sb["sheets"][1] == \
+        "https://i.ytimg.com/sb/abcdefghijk/storyboard3_L2/M1.jpg?sqp=x&sigh=rs$C"
+    assert parse.parse_storyboard("http://x|1#1#1#1#1#0#a", 10) is None and parse.parse_storyboard(None, 10) is None
+    assert parse.parse_storyboard(spec.split("|")[0] + "|48#27#100#10#10#0#default#rs$A", 0) is None  # no duration
+    chosen = fresh_yt(upstream).streams("mockVid0003", 1080)
+    mock_sb = chosen["reply"]["storyboard"]
+    assert mock_sb["count"] == 45 and len(mock_sb["sheets"]) == 2 and mock_sb["width"] == 160

@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.3.3';
+  var VERSION = '0.4.0';
 
   S.on('change', function (key, value) {
     if (key === 'homeTopicsText') {
@@ -209,6 +209,39 @@
 
       section('Inicio');
       text('Temas del inicio', 'Una fila por tema, separados por comas', 'homeTopicsText', 'Por ejemplo: Música, Robótica, Noticias');
+
+      section('Instalar en la TV');
+      row('Instalar en el menú de apps', 'Para abrir VidaaTube con el control, sin el navegador ni el DNS', function () {
+        if (VT.install.launched()) return 'Abierta desde el menú';
+        var inst = VT.device.isVidaa ? VT.install.installed() : null;
+        if (inst === true) return 'Instalada';
+        if (VT.install.available()) return 'Disponible';
+        return VT.device.isVidaa ? 'No disponible aquí' : 'Solo en una TV VIDAA';
+      }, function () {
+        if (VT.install.available()) { VT.install.dialog(); return; }
+        if (!VT.device.isVidaa) { VT.ui.toast('Abre VidaaTube en el navegador de tu TV VIDAA para instalarla', 5000); return; }
+        VT.ui.toast(VT.device.trusted === 'added'
+          ? 'Cierra el navegador y vuelve a abrir VidaaTube: la TV deja instalar desde esta dirección después de confiar en ella'
+          : 'Esta TV no deja instalar apps desde la página. Usa el instalador de la computadora (bridge/instalar.py) o guarda la página en favoritos', 8000);
+      });
+      if (VT.device.isVidaa && VT.install.installed() === true) {
+        row('Quitar del menú de apps', null, null, function () {
+          VT.ui.confirm('¿Quitar VidaaTube del menú de apps?', 'Puedes volver a instalarla desde aquí.', 'Quitar').then(function (y) {
+            if (!y) return;
+            VT.ui.toast(VT.install.remove() ? 'Quitada. Reinicia la TV para que desaparezca el ícono.' : 'La TV no dejó quitarla.', 5000);
+            redraw();
+          });
+        });
+      }
+      if (VT.install.canRestore()) {
+        row('Restaurar la lista de apps original', 'Como estaba antes de que VidaaTube la cambiara', null, function () {
+          VT.ui.confirm('¿Restaurar la lista de apps?', 'Vuelve a la lista de apps que tenía la TV antes de instalar VidaaTube.', 'Restaurar').then(function (y) {
+            if (!y) return;
+            VT.ui.toast(VT.install.restore() ? 'Lista restaurada. Reinicia la TV (desconéctala 10 segundos).' : 'La TV no aceptó la lista.', 6000);
+            redraw();
+          });
+        });
+      }
 
       section('Datos en esta TV');
       row('Borrar historial', null, function () { return VT.lib.history().length + ' videos'; }, function () {

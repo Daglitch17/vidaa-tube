@@ -25,6 +25,8 @@ Deja la terminal abierta mientras uses la app. Para probarla sin YouTube: `pytho
 - Conteo de "No me gusta" (Return YouTube Dislike) y títulos más claros con DeArrow.
 - Apariencia: tema oscuro, claro o negro, color de la barra de progreso y de acento, tamaño de la interfaz,
   de las miniaturas y de los subtítulos.
+- Adelantar como en la app de YouTube para TV: vista previa del punto al que vas, capítulos con imagen (▲)
+  y Atrás para cancelar.
 
 ## Si YouTube pide confirmar que no eres un bot
 
@@ -41,6 +43,11 @@ Si sigue pasando, abre el puente con tu sesión de YouTube de Firefox:
 
 En el navegador de la TV la app se maneja con cursor. Instalada en el menú de apps se maneja con las flechas.
 
+Si la TV lo permite, la app ofrece instalarse sola: acepta el aviso **Instalar** o entra a
+**Ajustes → Instalar en la TV**. No hace falta nada más.
+
+Si tu TV no lo permite:
+
 1. Ejecuta `sudo python bridge/instalar.py`.
 2. En la TV, pon como **DNS manual** la IP que muestra el instalador.
 3. En el Navegador de la TV entra a `https://vidaahub.com`, acepta el aviso del certificado y elige **Instalar VidaaTube**.
@@ -53,9 +60,9 @@ Antes de instalar se guarda una copia de la lista de apps de la TV en `respaldos
 
 | Tecla | Listas | Video |
 |---|---|---|
-| Flechas | moverse | mostrar controles, adelantar o retroceder 10 s |
-| OK | abrir | pausa o reproducir |
-| Atrás | volver | ocultar controles, luego salir |
+| Flechas | moverse | mostrar controles; ◀ ▶ elegir a dónde ir (con vista previa), ▲ capítulos |
+| OK | abrir | ir al punto elegido, o pausa y reproducir |
+| Atrás | volver | cancelar el salto, ocultar controles, luego salir |
 | 0–9 | escribir números | saltar al 0 %, 10 % … 90 % |
 
 En el video también hay botones para volver, subtítulos, velocidad y calidad.
@@ -68,8 +75,7 @@ python -m pytest bridge/tests
 node tests/sponsorblock.test.js
 ```
 
-Con `python bridge/vidaatube.py --mock --port 8790` abierto, `python tests/e2e_demo.py`, `python tests/e2e_extras.py`
-y `python tests/e2e_player.py` prueban la app en Chrome.
+Con `python bridge/vidaatube.py --mock --port 8790` abierto, los `tests/e2e_*.py` prueban la app en Chrome.
 
 ## Licencia
 

@@ -163,6 +163,7 @@ class YtDlp(object):
                  "channel": info.get("channel") or info.get("uploader") or "",
                  "channelId": info.get("channel_id") or "", "duration": duration,
                  "live": bool(info.get("is_live")), "hls": "", "captions": captions, "formats": []}
+        reply["storyboard"] = _storyboard(info, duration)
         base = {"reply": reply, "video": [], "audio": None, "muxed": None, "height": 0, "client": "yt-dlp",
                 "videoAds": 0}
 
@@ -289,6 +290,25 @@ def _format(f, kind, duration):
         "headers": _headers(f),
         "ua": _headers(f).get("User-Agent", ""),
     }
+
+
+def _storyboard(info, duration):
+    """yt-dlp's storyboard formats (sb0, sb1, ...) as the bridge's seek previews: the largest at most 320 wide."""
+    best = None
+    for f in info.get("formats") or []:
+        if f.get("protocol") != "mhtml" or not f.get("fragments"):
+            continue
+        w, h, cols, rows = (int(f.get(k) or 0) for k in ("width", "height", "columns", "rows"))
+        if min(w, h, cols, rows) <= 0 or w > 320:
+            continue
+        if best is None or w > best[0]:
+            best = (w, h, cols, rows, [x["url"] for x in f["fragments"] if x.get("url")][:200])
+    if best is None or not best[4] or duration <= 0:
+        return None
+    w, h, cols, rows, sheets = best
+    count = len(sheets) * cols * rows
+    return {"width": w, "height": h, "count": count, "cols": cols, "rows": rows,
+            "interval": max(1, duration * 1000 // count), "sheets": sheets}
 
 
 def _captions(info):

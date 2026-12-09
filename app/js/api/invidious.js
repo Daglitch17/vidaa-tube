@@ -73,6 +73,22 @@
     return this.get('/api/v1/search/suggestions', { q: q }, 5000).then(function (r) { return (r && r.suggestions) || []; });
   };
 
+  /* Invidious's storyboards as the app's seek previews: the largest at most 320 pixels wide */
+  function storyboardOf(list, duration) {
+    var best = null;
+    (list || []).forEach(function (s) {
+      if (!s || !s.templateUrl || s.width > 320 || !s.storyboardWidth || !s.storyboardHeight) return;
+      if (!best || s.width > best.width) best = s;
+    });
+    if (!best || !(best.storyboardCount > 0)) return null;
+    var sheets = [];
+    for (var i = 0; i < Math.min(best.storyboardCount, 200); i++) sheets.push(https(best.templateUrl.replace('$M', i)));
+    var count = best.count || best.storyboardCount * best.storyboardWidth * best.storyboardHeight;
+    return { width: best.width, height: best.height, count: count, cols: best.storyboardWidth,
+             rows: best.storyboardHeight, interval: best.interval || Math.max(1, Math.floor(duration * 1000 / count)),
+             sheets: sheets };
+  }
+
   function playlistItem(p) {
     var first = (p.videos && p.videos[0]) || {};
     return { type: 'playlist', id: p.playlistId, title: p.title || '', channel: p.author || '',
@@ -186,6 +202,7 @@
         client: 'Invidious', mode: 'dash', height: heights[0] || 360, heights: heights, codec: '',
         dash: v.liveNow ? null : self.base + '/api/manifest/dash/id/' + encodeURIComponent(id) + '?local=true',
         progressive: progressive, hls: v.hlsUrl ? self.abs(v.hlsUrl) : null,
+        storyboard: storyboardOf(v.storyboards, v.lengthSeconds || 0),
         captions: (v.captions || []).map(function (c) {
           return { lang: c.language_code || c.languageCode || '', name: c.label || '', auto: /auto/i.test(c.label || ''),
                    url: self.abs(c.url) };

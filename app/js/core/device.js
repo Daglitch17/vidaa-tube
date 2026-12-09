@@ -45,13 +45,18 @@
 
   // Register this host as a trusted domain on VIDAA: needed by the privileged APIs on later loads
   // (the same as stremio-vidaa-tv does for its GitHub Pages address).
+  // device.trusted: 'already' (trusted before this load), 'added' (asked now: its install functions come on the next
+  // load), '' (the TV does not say).
+  device.trusted = '';
   if (isVidaa) {
     try {
       var domains = typeof window.Hisense_GetInsecureDomain === 'function' ? window.Hisense_GetInsecureDomain() : [];
       var host = window.location.hostname;
-      if (host && (!domains || !domains.indexOf || domains.indexOf(host) < 0) &&
-          typeof window.Hisense_AddInsecureDomain === 'function') {
+      if (host && domains && domains.indexOf && domains.indexOf(host) >= 0) {
+        device.trusted = 'already';
+      } else if (host && typeof window.Hisense_AddInsecureDomain === 'function') {
         window.Hisense_AddInsecureDomain(host);
+        device.trusted = 'added';
       }
     } catch (e) { /* developer mode off: the app works without it */ }
   }

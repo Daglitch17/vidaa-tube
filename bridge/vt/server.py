@@ -23,7 +23,7 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.3.3"
+VERSION = "0.4.0"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -363,6 +363,7 @@ class Handler(BaseHTTPRequestHandler):
             "dash": dash_url, "progressive": progressive,
             "hls": "/api/hls/%s.m3u8" % vid if reply.get("hls") and chosen["mode"] != "invidious" else (reply.get("hls") or None),
             "captions": captions, "adsBlocked": chosen.get("videoAds", 0),
+            "storyboard": reply.get("storyboard") if not reply.get("live") else None,
         })
 
     def manifest(self, vid, query):
@@ -552,6 +553,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def mock_picture(self, path):
         """Demo mode's thumbnails: a coloured card with the video's number (no network needed)."""
+        m = re.match(r"^/mock/sb/(M\d{1,3})\.jpg$", path)
+        if m:  # the seek previews made by ffmpeg
+            media = getattr(self.bridge.upstream, "media", None)
+            sheet = os.path.join(media.folder, "sb", m.group(1) + ".jpg") if media else ""
+            if not sheet or not os.path.exists(sheet):
+                return self._error("unavailable", "sin vista previa", 404)
+            with open(sheet, "rb") as fh:
+                return self._send(200, fh.read(), "image/jpeg")
         name = path.rsplit("/", 1)[-1].split(".")[0]
         seed = sum(ord(c) for c in name)
         hue = seed * 47 % 360
