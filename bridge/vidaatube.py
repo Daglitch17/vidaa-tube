@@ -31,6 +31,11 @@ def main(argv=None):
                         help="carpeta para los registros de la TV")
     parser.add_argument("--cuenta", default=os.path.join(os.path.dirname(HERE), "cuenta.json"),
                         help="dónde guardar la sesión de YouTube (cuenta.json)")
+    parser.add_argument("--yt-dlp", dest="ytdlp", choices=("auto", "siempre", "no"), default="auto",
+                        help="usar yt-dlp (si está instalado): auto = cuando YouTube rechace al puente")
+    parser.add_argument("--cookies-navegador", dest="browser", default="",
+                        help="usar tu sesión de YouTube de este navegador con yt-dlp: firefox, chrome, chromium, brave...")
+    parser.add_argument("--cookies", default="", help="archivo cookies.txt de YouTube para yt-dlp")
     parser.add_argument("--mock", action="store_true", help="modo demo sin internet (datos y videos de prueba)")
     parser.add_argument("--quiet", action="store_true", help="no imprimir registros")
     args = parser.parse_args(argv)
@@ -43,7 +48,9 @@ def main(argv=None):
 
     account_path = os.path.join(os.path.dirname(HERE), ".mock-media", "cuenta.json") if args.mock else args.cuenta
     bridge = server.Bridge(upstream, args.app, hl=args.hl, gl=args.gl, invidious=args.invidious,
-                           log_dir=args.logs, quiet=args.quiet, mock=args.mock, account_path=account_path)
+                           log_dir=args.logs, quiet=args.quiet, mock=args.mock, account_path=account_path,
+                           ytdlp_mode={"siempre": "always", "no": "never"}.get(args.ytdlp, "auto"),
+                           cookies_file=args.cookies, cookies_browser=args.browser)
     try:
         httpd = server.make_server(bridge, args.host, args.port)
     except OSError as err:
@@ -58,6 +65,14 @@ def main(argv=None):
     print("  En el navegador de la TV abre:   %s" % bridge.lan_url)
     print("  En esta computadora:             http://localhost:%d" % args.port)
     print("  Registros de la TV:              %s" % (bridge.log_file or "-"))
+    if not args.mock:
+        info = bridge.yt.ytdlp.describe()
+        if not info["available"]:
+            print("  yt-dlp:                          no instalado (recomendado: sudo pacman -S yt-dlp yt-dlp-ejs deno)")
+        else:
+            print("  yt-dlp:                          %s%s%s" % (
+                info["version"], ", JavaScript: " + "/".join(info["js"]) if info["js"] else ", sin Deno ni Node (instala deno)",
+                ", cookies de " + info["cookies"] if info["cookies"] else ""))
     print("  Ctrl+C para salir.")
     print("")
     try:

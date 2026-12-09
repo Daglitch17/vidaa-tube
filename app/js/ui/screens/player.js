@@ -628,7 +628,9 @@
         VT.log.warn('no se pudo reproducir', id, err && err.message);
         var msg = (err && err.message) || 'Error desconocido';
         if (err && err.kind === 'age') msg = 'YouTube pide iniciar sesión para ver este video (restricción de edad).';
-        if (err && err.kind === 'blocked') msg = 'YouTube rechazó la petición ("' + msg + '"). Espera unos minutos y reintenta.';
+        if (err && err.kind === 'blocked' && msg.indexOf('YouTube pidió') !== 0) {
+          msg = 'YouTube rechazó la petición ("' + msg + '"). Espera unos minutos y reintenta.';
+        }
         fail(msg);
       });
     }

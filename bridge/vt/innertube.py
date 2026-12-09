@@ -99,6 +99,8 @@ class InnerTube(object):
         self._visitor_rest_until = 0
         self._rest_until = {}
         self._players = {}  # video id -> (expires, result)
+        self.ytdlp = None   # ytdlp.YtDlp when installed: the second way to the streams
+        self.ytdlp_mode = "auto"  # auto (after a refusal) | always | never
 
     # -- plumbing ------------------------------------------------------------------------------------------------
 
@@ -440,7 +442,20 @@ class InnerTube(object):
         def choose(reply, client):
             return self._choose(reply, client, max_height, codec)
 
-        chosen = self._from_clients(video_id, choose, state)
+        use_ytdlp = self._ytdlp_ready()
+        all_resting = all(self._resting(c) for c in PLAYER_CLIENTS)
+        if use_ytdlp and (self.ytdlp_mode == "always" or all_resting):
+            # every client of ours met the bot check a moment ago: asking again would only make it worse
+            chosen = self._from_ytdlp(video_id, max_height, state)
+            if chosen is None and self.ytdlp_mode == "always":
+                chosen = self._from_clients(video_id, choose, state)
+        else:
+            chosen = self._from_clients(video_id, choose, state)
+            if use_ytdlp and (chosen is None or chosen["mode"] == "muxed") and \
+                    (not state.get("age") or self.ytdlp.cookies_file or self.ytdlp.cookies_browser):
+                alt = self._from_ytdlp(video_id, max_height, state)
+                if alt is not None and (chosen is None or alt["mode"] != "muxed"):
+                    chosen = alt
         # YouTube stops honouring a visitor id after some hours: only a 360p may still come. A new id helps.
         fell_back = chosen is not None and state.get("setback") and chosen["mode"] == "muxed"
         with self._lock:
@@ -461,8 +476,12 @@ class InnerTube(object):
         if chosen is None:
             if state.get("age"):
                 raise YTError("age", state.get("reason") or "Video con restricción de edad")
+            if state.get("blocked"):
+                raise YTError("blocked", self._blocked_message())
             if state.get("reason"):
-                raise YTError("blocked" if state.get("blocked") else "unavailable", state["reason"])
+                raise YTError("unavailable", state["reason"])
+            if state.get("ytdlp"):
+                raise state["ytdlp"]
             if state.get("failure"):
                 raise state["failure"]
             raise YTError("unavailable", "No hay un stream reproducible")
@@ -477,6 +496,39 @@ class InnerTube(object):
                 for old in sorted(self._players, key=lambda k: self._players[k][0])[:16]:
                     self._players.pop(old, None)
         return chosen
+
+    def _ytdlp_ready(self):
+        from . import ytdlp
+        return self.ytdlp is not None and self.ytdlp_mode != "never" and ytdlp.available()
+
+    def _from_ytdlp(self, video_id, max_height, state):
+        try:
+            chosen = self.ytdlp.streams(video_id, max_height)
+        except YTError as err:
+            self.log("youtube: yt-dlp: %s" % err.message)
+            if err.kind == "blocked":
+                state["blocked"] = True
+            elif err.kind == "age":
+                state["age"] = True
+                state["reason"] = err.message
+            else:
+                state["ytdlp"] = err
+            return None
+        self.log("youtube: yt-dlp dio %s %sp" % (chosen["mode"], chosen["height"] or "-"))
+        return chosen
+
+    def _blocked_message(self):
+        from . import ytdlp
+        text = "YouTube pidió confirmar que no eres un bot."
+        if self.ytdlp is None or not ytdlp.available():
+            return text + (" Instala yt-dlp en tu computadora (en CachyOS: sudo pacman -S yt-dlp yt-dlp-ejs deno) "
+                           "y vuelve a abrir el puente: el puente lo usará cuando YouTube lo rechace.")
+        if self.ytdlp_mode == "never":
+            return text + " Quita --yt-dlp no al abrir el puente para usar yt-dlp."
+        if not (self.ytdlp.cookies_file or self.ytdlp.cookies_browser):
+            return text + (" Abre el puente con --cookies-navegador firefox (o chrome) para usar tu sesión de "
+                           "YouTube de ese navegador, o espera unos minutos.")
+        return text + " Espera unos minutos; si sigue, abre YouTube en ese navegador y vuelve a iniciar sesión."
 
     def _from_invidious(self, video_id):
         """Playtube's last resort: an Invidious instance, which proxies the video itself (local=true)."""
@@ -511,7 +563,7 @@ class InnerTube(object):
         for _, chosen in entries:
             for fmt in list(chosen["video"]) + [chosen["audio"], chosen["muxed"]]:
                 if fmt and fmt.get("itag") == itag:
-                    return fmt, chosen["ua"]
+                    return fmt, fmt.get("ua") or chosen["ua"]
         return None, None
 
     def stream_hls(self, video_id):

@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.1';
 
   S.on('change', function (key, value) {
     if (key === 'homeTopicsText') {
@@ -149,6 +149,17 @@
         return (VT.api.kind() === 'bridge' ? 'Puente ' : 'Invidious ') + (s.version || '') + (s.mock ? ' (demo)' : '') +
           (VT.api.backend.base ? ' · ' + VT.api.backend.base : '');
       }, function () { VT.app.restart(); });
+      if (VT.api.kind() === 'bridge' && VT.api.status && !VT.api.status.mock) {
+        row('yt-dlp en el puente', 'Se usa cuando YouTube pide confirmar que no eres un bot', function () {
+          var y = (VT.api.status && VT.api.status.ytdlp) || {};
+          if (!y.available) return 'No instalado';
+          return y.version + (y.js && y.js.length ? ' · ' + y.js.join('/') : ' · sin Deno') + (y.cookies ? ' · cookies' : '');
+        }, function () {
+          var y = (VT.api.status && VT.api.status.ytdlp) || {};
+          VT.ui.toast(y.available ? 'Listo: el puente lo usará si YouTube lo rechaza'
+            : 'En tu computadora: <b>sudo pacman -S yt-dlp yt-dlp-ejs deno</b> y vuelve a abrir el puente', 6000);
+        });
+      }
       row('Reconectar', 'Vuelve a buscar la fuente con estos ajustes', null, function () { VT.app.restart(); });
 
       section('Reproducción');

@@ -26,6 +26,17 @@ Deja la terminal abierta mientras uses la app. Para probarla sin YouTube: `pytho
 - Apariencia: tema oscuro, claro o negro, color de la barra de progreso y de acento, tamaño de la interfaz,
   de las miniaturas y de los subtítulos.
 
+## Si YouTube pide confirmar que no eres un bot
+
+Instala yt-dlp en la computadora y vuelve a abrir el puente. Lo usará cuando YouTube rechace al puente:
+
+```
+sudo pacman -S yt-dlp yt-dlp-ejs deno
+```
+
+Si sigue pasando, abre el puente con tu sesión de YouTube de Firefox:
+`python bridge/vidaatube.py --cookies-navegador firefox`.
+
 ## Instalarla como app
 
 En el navegador de la TV la app se maneja con cursor. Instalada en el menú de apps se maneja con las flechas.

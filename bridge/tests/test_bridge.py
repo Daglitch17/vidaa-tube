@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import pytest  # noqa: E402
 
 from vt import adblock, dash, innertube, parse, server  # noqa: E402
+from vt import ytdlp  # noqa: E402
 from vt.account import Account  # noqa: E402
 from vt.mock import MockUpstream, AGE_GATED, LIVE, MUXED_ONLY, WEB_ONLY_PLAYLIST  # noqa: E402
 
@@ -340,3 +341,105 @@ def test_live_stream_through_the_bridge(served):
         assert False, "expected 400"
     except urllib.error.HTTPError as err:
         assert err.code == 400
+
+
+# -- yt-dlp, when YouTube refuses the bridge's own clients -------------------------------------------------------
+
+
+def fake_info(upstream, vid="mockVid0003"):
+    """What yt-dlp's extract_info gives, with addresses of the pretend googlevideo."""
+    def url(itag):
+        return "https://rr1---sn-mock.googlevideo.com/videoplayback?id=%s&itag=%d&clen=%d" % (
+            vid, itag, upstream.media.info[itag]["size"])
+    ua = {"User-Agent": "Mozilla/5.0 (Macintosh) Safari/605.1.15", "Accept": "*/*"}
+    fmts = [
+        {"format_id": "18", "url": url(18), "protocol": "https", "ext": "mp4", "vcodec": "avc1.42001E",
+         "acodec": "mp4a.40.2", "height": 360, "width": 640, "http_headers": ua},
+        {"format_id": "134", "url": url(134), "protocol": "https", "ext": "mp4", "vcodec": "avc1.4d401e",
+         "acodec": "none", "height": 360, "width": 640, "fps": 24, "tbr": 400, "http_headers": ua},
+        {"format_id": "136", "url": url(136), "protocol": "https", "ext": "mp4", "vcodec": "avc1.64001f",
+         "acodec": "none", "height": 720, "width": 1280, "fps": 24, "tbr": 900, "http_headers": ua},
+        {"format_id": "140-drc", "url": url(140), "protocol": "https", "ext": "m4a", "vcodec": "none",
+         "acodec": "mp4a.40.2", "abr": 129, "http_headers": ua},
+        {"format_id": "140", "url": url(140), "protocol": "https", "ext": "m4a", "vcodec": "none",
+         "acodec": "mp4a.40.2", "abr": 129, "asr": 44100, "audio_channels": 2, "http_headers": ua},
+        {"format_id": "248", "url": url(136), "protocol": "https", "ext": "webm", "vcodec": "vp9",
+         "acodec": "none", "height": 1080, "http_headers": ua},
+        {"format_id": "96", "url": "https://manifest.googlevideo.com/x.m3u8", "protocol": "m3u8_native",
+         "manifest_url": "https://manifest.googlevideo.com/api/manifest/hls_variant/x/index.m3u8",
+         "ext": "mp4", "height": 1080, "http_headers": ua},
+    ]
+    return {"id": vid, "title": "Título", "channel": "Canal", "channel_id": "UCx", "duration": 90,
+            "is_live": False, "language": "es", "formats": fmts,
+            "subtitles": {"es": [{"ext": "json3", "url": "https://x/j"}, {"ext": "vtt", "url": "https://x/v",
+                                                                         "name": "Español"}]},
+            "automatic_captions": {"en": [{"ext": "vtt", "url": "https://x/en"}],
+                                   "fr": [{"ext": "vtt", "url": "https://x/fr"}]}}
+
+
+class FakeYtDlp(ytdlp.YtDlp):
+    def __init__(self, upstream, info=None, error=None):
+        ytdlp.YtDlp.__init__(self, upstream, log=lambda *_: None)
+        self.calls, self._info, self._error = 0, info, error
+
+    def info(self, video_id):
+        self.calls += 1
+        if self._error:
+            raise self._error
+        return self._info
+
+
+def test_mp4_ranges_from_the_first_bytes(upstream):
+    entry = upstream.media.info[136]
+    with open(entry["path"], "rb") as fh:
+        head = fh.read(16384)
+    init, index, more = ytdlp.mp4_ranges(head)
+    assert (init, index) == (entry["init"], entry["index"]) and more == 0
+    assert ytdlp.mp4_ranges(head[:entry["init"][1] - 10])[2] > 0       # needs more bytes
+
+
+def test_ytdlp_formats_become_dash_streams(upstream):
+    chosen = FakeYtDlp(upstream).from_info(fake_info(upstream), 1080)
+    assert chosen["mode"] == "dash" and chosen["client"] == "yt-dlp"
+    assert [f["height"] for f in chosen["video"]] == [720, 360]           # H.264 only: the VP9 1080p is left out
+    assert chosen["audio"]["itag"] == 140 and chosen["muxed"]["itag"] == 18
+    assert chosen["video"][0]["index"] == upstream.media.info[136]["index"]
+    assert chosen["video"][0]["ua"].startswith("Mozilla/5.0 (Macintosh)")
+    caps = chosen["reply"]["captions"]
+    assert [(c["lang"], c["auto"]) for c in caps] == [("es", False), ("en", True)]
+    mpd = dash.build_mpd("mockVid0003", chosen, lambda f: "/vp/mockVid0003/%d" % f["itag"])
+    assert 'indexRange="%d-%d"' % upstream.media.info[134]["index"] in mpd
+
+
+def test_bot_check_everywhere_goes_to_ytdlp(upstream):
+    upstream.bot_all = True
+    try:
+        yt = fresh_yt(upstream)
+        yt.ytdlp = FakeYtDlp(upstream, fake_info(upstream, "mockVid0009"))
+        chosen = yt.streams("mockVid0009", 1080, "avc1")
+        assert chosen["client"] == "yt-dlp" and chosen["mode"] == "dash"
+        fmt, ua = yt.stream_format("mockVid0009", 136)
+        assert fmt["headers"]["User-Agent"] == ua
+        # every client of ours is resting now: the next video goes straight to yt-dlp
+        before = len(upstream.calls)
+        yt.streams("mockVid0011", 1080, "avc1")
+        assert not [c for c in upstream.calls[before:] if c[1].endswith("/youtubei/v1/player")]
+        # without yt-dlp the refusal says what to do
+        bare = fresh_yt(upstream)
+        with pytest.raises(innertube.YTError) as err:
+            bare.streams("mockVid0012", 1080, "avc1")
+        assert err.value.kind == "blocked" and "yt-dlp" in err.value.message
+        # yt-dlp refused too: the advice is the browser's cookies
+        both = fresh_yt(upstream)
+        both.ytdlp = FakeYtDlp(upstream, error=innertube.YTError("blocked", "Sign in to confirm you're not a bot"))
+        with pytest.raises(innertube.YTError) as err:
+            both.streams("mockVid0013", 1080, "avc1")
+        assert err.value.kind == "blocked" and "--cookies-navegador" in err.value.message
+    finally:
+        upstream.bot_all = False
+
+
+def test_ytdlp_not_asked_when_the_bridge_clients_work(upstream):
+    yt = fresh_yt(upstream)
+    yt.ytdlp = FakeYtDlp(upstream, fake_info(upstream))
+    assert yt.streams("mockVid0014", 1080, "avc1")["client"] == "ANDROID_VR" and yt.ytdlp.calls == 0

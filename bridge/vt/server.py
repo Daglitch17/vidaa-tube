@@ -17,11 +17,12 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import dash, innertube
+from . import ytdlp
 from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -71,13 +72,17 @@ class Bridge(object):
     """What the handlers share."""
 
     def __init__(self, upstream, app_dir, hl="es", gl="MX", invidious="", log_dir=None, quiet=False, mock=False,
-                 account_path=None):
+                 account_path=None, ytdlp_mode="auto", cookies_file="", cookies_browser=""):
         self.upstream = upstream
         self.app_dir = os.path.abspath(app_dir)
         self.quiet = quiet
         self.mock = mock
         self.yt = innertube.InnerTube(upstream, hl=hl, gl=gl, invidious=invidious, log=self.log)
         self.account = Account(upstream, account_path, log=self.log)
+        if not mock:  # demo mode has no internet for yt-dlp
+            self.yt.ytdlp = ytdlp.YtDlp(upstream, cookies_file=cookies_file, cookies_browser=cookies_browser,
+                                        log=self.log)
+        self.yt.ytdlp_mode = ytdlp_mode
         self.tracking = TTLCache(6 * 3600)
         self.pages = TTLCache(600)
         self.feeds = TTLCache(600)
@@ -229,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return self._json({"name": "VidaaTube", "bridge": True, "version": VERSION, "mock": b.mock,
                                "lan": b.lan_url, "hl": yt.hl, "gl": yt.gl, "uptime": int(time.time() - b.started),
-                               "adsBlocked": yt.stats.as_dict(), "invidious": yt.invidious})
+                               "adsBlocked": yt.stats.as_dict(), "invidious": yt.invidious,
+                               "ytdlp": yt.ytdlp.describe() if yt.ytdlp else {"available": False}})
         if path == "/api/search":
             q, cont = _first(query, "q").strip(), _first(query, "cont") or None
             if not q and not cont:
@@ -508,7 +514,8 @@ class Handler(BaseHTTPRequestHandler):
         fmt, ua = self.bridge.yt.stream_format(vid, itag)
         if fmt is None:
             return self._error("unavailable", "stream vencido: vuelve a abrir el video", 410)
-        headers = {"User-Agent": ua}
+        headers = dict(fmt.get("headers") or {})
+        headers["User-Agent"] = ua
         if self.headers.get("Range"):
             headers["Range"] = self.headers["Range"]
         try:

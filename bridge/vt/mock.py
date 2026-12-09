@@ -272,6 +272,7 @@ class MockUpstream(object):
         self.ratings = {}
         self.subscribed = {CHANNELS[0][0], CHANNELS[2][0]}
         self.reports = []                 # (path, query, authorization) of each watch report
+        self.bot_all = False              # every client meets the bot check (as YouTube does to a flagged IP)
         self._local = threading.local()   # the headers of the request each thread is answering
         threading.Thread(target=self.media.ensure, daemon=True).start()
 
@@ -497,7 +498,7 @@ class MockUpstream(object):
         if vid == AGE_GATED:
             return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Confirma tu edad",
                                           "desktopLegacyAgeGateReason": 1}}
-        if client == "VISIONOS":
+        if client == "VISIONOS" or self.bot_all:
             # the bot check, as it refuses a client: the bridge goes on with the next one
             return {"playabilityStatus": {"status": "LOGIN_REQUIRED",
                                           "reason": "Sign in to confirm you're not a bot"}}

@@ -41,15 +41,18 @@
     this.unload();
     this.info = info;
     var mse = typeof window.MediaSource === 'function';
-    if (info.live && info.hls) {
+    var hlsOnly = info.hls && !info.dash && !info.progressive;      // what yt-dlp may give for a video
+    if (info.hls && (info.live || hlsOnly)) {
       if (mse) {
-        return this._loadShaka(info.hls, null).then(function () { self.mode = 'en vivo (HLS)'; }, function (err) {
+        return this._loadShaka(info.hls, info.live ? null : start).then(function () {
+          self.mode = info.live ? 'en vivo (HLS)' : 'HLS';
+        }, function (err) {
           VT.log.warn('HLS con Shaka falló:', err && (err.message || err.code), '-> el reproductor de la TV');
           self.unload();
-          return self._loadPlain(info.hls, 0, 'en vivo (nativo)');
+          return self._loadPlain(info.hls, info.live ? 0 : start, 'HLS (nativo)');
         });
       }
-      return this._loadPlain(info.hls, 0, 'en vivo (nativo)');
+      return this._loadPlain(info.hls, info.live ? 0 : start, 'HLS (nativo)');
     }
     if (info.dash && mse) {
       return this._loadShaka(info.dash, start).catch(function (err) {
