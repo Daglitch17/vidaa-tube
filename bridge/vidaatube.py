@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""VidaaTube — puente para la TV.
+
+Corre en una computadora de la misma red que la TV (Linux, Windows o macOS, Python 3.8+, sin instalar nada).
+Sirve la app de la TV, le pide a YouTube los videos y le pasa a la TV el video sin anuncios.
+
+  python3 bridge/vidaatube.py               # y abre en la TV la dirección que imprime
+  python3 bridge/vidaatube.py --mock        # modo demo: datos y videos de prueba, sin internet
+"""
+
+import argparse
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from vt import server  # noqa: E402
+from vt.net import Upstream  # noqa: E402
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Puente de VidaaTube para el navegador de la TV")
+    parser.add_argument("--port", type=int, default=8787, help="puerto (8787)")
+    parser.add_argument("--host", default="0.0.0.0", help="dirección donde escuchar (todas)")
+    parser.add_argument("--app", default=os.path.join(os.path.dirname(HERE), "app"), help="carpeta de la app")
+    parser.add_argument("--hl", default="es", help="idioma de YouTube (es)")
+    parser.add_argument("--gl", default="MX", help="región de YouTube (MX)")
+    parser.add_argument("--invidious", default="", help="instancia de Invidious de respaldo, p. ej. https://...")
+    parser.add_argument("--logs", default=os.path.join(os.path.dirname(HERE), "logs"),
+                        help="carpeta para los registros de la TV")
+    parser.add_argument("--mock", action="store_true", help="modo demo sin internet (datos y videos de prueba)")
+    parser.add_argument("--quiet", action="store_true", help="no imprimir registros")
+    args = parser.parse_args(argv)
+
+    if args.mock:
+        from vt import mock
+        upstream = mock.MockUpstream(os.path.join(os.path.dirname(HERE), ".mock-media"))
+    else:
+        upstream = Upstream()
+
+    bridge = server.Bridge(upstream, args.app, hl=args.hl, gl=args.gl, invidious=args.invidious,
+                           log_dir=args.logs, quiet=args.quiet, mock=args.mock)
+    try:
+        httpd = server.make_server(bridge, args.host, args.port)
+    except OSError as err:
+        print("No pude abrir el puerto %d: %s" % (args.port, err))
+        print("¿Ya está corriendo el puente? Prueba con otro puerto: --port 8788")
+        return 1
+    ip = server.lan_ip()
+    bridge.lan_url = "http://%s:%d" % (ip, args.port)
+    print("")
+    print("  VidaaTube — puente %s%s" % (server.VERSION, "  (modo demo)" if args.mock else ""))
+    print("  ---------------------------------------------")
+    print("  En el navegador de la TV abre:   %s" % bridge.lan_url)
+    print("  En esta computadora:             http://localhost:%d" % args.port)
+    print("  Registros de la TV:              %s" % (bridge.log_file or "-"))
+    print("  Ctrl+C para salir.")
+    print("")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nAdiós.")
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

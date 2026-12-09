@@ -1,0 +1,646 @@
+/* VidaaTube — the player, laid out like YouTube's TV app and driven with the arrows and OK only (the remote of the
+   Wanbo Mozart 1S has no colour or media keys), or with the browser's pointer.
+
+   Controls hidden:  OK pause/play (or the SponsorBlock button on screen) · ◀ ▶ seek 10 s · ▲ ▼ show the controls ·
+                     Back leave the video.
+   Controls shown:   the bar has the focus: ◀ ▶ seek (faster the longer you hold), OK pause/play · ▼ the buttons
+                     (−10 s, pause, +10 s, subtitles, speed, quality, more) · ▼ again: more videos and chapters ·
+                     ▲ the Back button at the top · Back hides the controls.
+   Anywhere:         ≡ (menu key, if the TV hands it over) opens the options · digits 0–9 jump to 0–90 %. */
+(function () {
+  'use strict';
+  var VT = window.VT;
+  var u = VT.u;
+  var el = u.el;
+  var S = VT.settings;
+
+  var UI_MS = 5000;
+  var SEEK_COMMIT_MS = 700;
+  var UNDO_MS = 6000;
+  var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+  function button(icon, tip, cls) {
+    var b = el('div.pbtn' + (cls ? '.' + cls : ''), { 'data-f': true, html: u.icon(icon) });
+    b.appendChild(el('span.tip', { text: tip }));
+    return b;
+  }
+
+  VT.screens.player = function (params) {
+    var id = params.id;
+    var item = params.item || { id: id, title: '' };
+
+    // ---- the page ----------------------------------------------------------------------------------------------
+    var video = el('video', { preload: 'auto', playsinline: true });
+    var subsBox = el('div.subs');
+    var flash = el('div.p-flash');
+    var spinner = el('div.spinner.p-spinner.on');
+
+    var backBtn = el('div.p-back', { 'data-f': true, html: u.icon('back') + 'Volver' });
+    var avatar = el('div.p-avatar');
+    var title = el('div.p-title', { text: item.title || '' });
+    var subline = el('div.p-sub', { text: item.channel || '' });
+    var info = el('div.p-info', null, [avatar, el('div.p-titles', null, [title, subline])]);
+    var buf = el('div.buf'), played = el('div.played'), knob = el('div.knob'), target = el('div.target');
+    var marks = el('div');
+    var bar = el('div.bar', null, [buf, marks, played, knob, target]);
+    var scrub = el('div.p-scrub', { 'data-f': true, 'data-nav-down': '#p-play' }, [bar]);
+    var nowText = el('span.now', { text: '0:00' }), chapterText = el('span.chapter'), durText = el('span.dur');
+    var times = el('div.p-times', null, [nowText, chapterText, durText]);
+
+    var rewindBtn = button('rewind', 'Retroceder 10 s');
+    var playBtn = button('pause', 'Pausa');
+    playBtn.id = 'p-play';
+    var forwardBtn = button('forward', 'Adelantar 10 s');
+    var moreBtn = button('more', 'Más opciones', 'right');
+    var qualityBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('hd') + '<span class="v">Auto</span>' });
+    qualityBtn.appendChild(el('span.tip', { text: 'Calidad' }));
+    var speedBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('speed') + '<span class="v">1x</span>' });
+    speedBtn.appendChild(el('span.tip', { text: 'Velocidad' }));
+    var ccBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('cc') + '<span class="v">No</span>' });
+    ccBtn.appendChild(el('span.tip', { text: 'Subtítulos' }));
+    // floated right: the first in the DOM is the rightmost
+    var buttons = el('div.p-buttons', { 'data-group': true },
+      [rewindBtn, playBtn, forwardBtn, moreBtn, qualityBtn, speedBtn, ccBtn]);
+    var moreHint = el('div.p-more', { 'data-f': true, html: 'Más videos ' + u.icon('down') });
+    var bottom = el('div.p-bottom', null, [info, scrub, times, buttons, moreHint]);
+    var uiBox = el('div.p-ui', null, [el('div.p-shade-top'), el('div.p-shade-bottom'), backBtn, bottom]);
+
+    var pill = el('div.p-pill', { 'data-f': true });
+    var nextBox = el('div.p-next');
+    var stats = el('div.p-stats');
+    var panel = el('div.p-panel');
+    var errorBox = el('div');
+    var root = el('div.screen.player', null,
+      [video, subsBox, flash, spinner, uiBox, pill, nextBox, stats, panel, errorBox]);
+
+    var engine = new VT.Engine(video);
+    var subs = new VT.Subtitles(subsBox);
+    var meta = null, next = null;
+    var alive = true, uiOn = false, panelOn = false, statsOn = false, failed = false;
+    var uiTimer = null, tick = null, saveTimer = null, nextTimer = null, flashTimer = null;
+    var seekTo = null, seekTimer = null, seekCount = 0, seekLast = 0;
+    var retries = 0, subTrack = -1, speed = 1;
+    var pillKind = '', skipSeg = null, highlightSeg = null, undoUntil = 0, undoTimer = null;
+
+    function isTop() { var t = VT.nav.top(); return !!t && t.root === root; }
+
+    // ---- SponsorBlock ----------------------------------------------------------------------------------------
+    var sb = new VT.SponsorBlock({
+      now: function () { return engine.time(); },
+      seek: function (t) { engine.seek(t); },
+      paused: function () { return engine.paused(); },
+      rate: function () { return engine.rate(); },
+      onButton: function (seg) { skipSeg = seg; drawPill(); },
+      onHighlight: function (seg) { highlightSeg = seg; drawPill(); },
+      onToast: function (html) { VT.ui.toast(html, 3500); },
+      onViewed: function (uuid) { VT.api.viewed(uuid); },
+      onSkipped: function (seg, seconds) {
+        VT.lib.addSkip(seconds);
+        undoUntil = Date.now() + UNDO_MS;
+        if (undoTimer) clearTimeout(undoTimer);
+        undoTimer = setTimeout(drawPill, UNDO_MS + 50);
+        drawPill();
+      }
+    });
+
+    /* the one button SponsorBlock puts on screen: skip, go to the highlight, or undo the last skip */
+    function drawPill() {
+      var kind = skipSeg ? 'skip' : (highlightSeg ? 'highlight' : (Date.now() < undoUntil && sb.undoSegment ? 'undo' : ''));
+      pillKind = kind;
+      if (!kind || panelOn) {
+        pill.className = 'p-pill' + (VT.nav.current() === pill ? ' focus' : '');
+        if (VT.nav.current() === pill && uiOn) VT.nav.focus(scrub, { noScroll: true });
+        return;
+      }
+      var seg = kind === 'skip' ? skipSeg : (kind === 'highlight' ? highlightSeg : sb.undoSegment);
+      var cat = S.category(seg.category) || { label: seg.category, color: '#fff' };
+      var label = kind === 'skip' ? 'Saltar ' + cat.label.toLowerCase()
+        : (kind === 'highlight' ? 'Ir al momento destacado' : 'Deshacer salto de ' + cat.label.toLowerCase());
+      pill.innerHTML = '<span class="dot" style="background:' + cat.color + '"></span>' + u.esc(label) +
+        (uiOn ? '' : '<small>OK</small>');
+      pill.className = 'p-pill on' + (VT.nav.current() === pill ? ' focus' : '');
+    }
+    function pillAction() {
+      if (pillKind === 'undo') {
+        if (sb.undo()) VT.ui.toast('Salto deshecho');
+        undoUntil = 0;
+      } else {
+        sb.skipCurrent();
+      }
+      drawPill();
+    }
+    pill.vtActivate = pillAction;
+
+    function drawMarks() {
+      u.empty(marks);
+      var d = engine.duration() || (meta && meta.duration) || 0;
+      if (!d) return;
+      sb.visible().forEach(function (s) {
+        var cat = S.category(s.category);
+        var color = cat ? cat.color : '#fff';
+        if (s.category === 'poi_highlight') {
+          marks.appendChild(el('div.poi', { style: 'left:' + (s.start / d * 100) + '%;background:' + color }));
+        } else {
+          marks.appendChild(el('div.seg', { style: 'left:' + (s.start / d * 100) + '%;width:' +
+            Math.max(0.3, (s.end - s.start) / d * 100) + '%;background:' + color }));
+        }
+      });
+      ((next && next.chapters) || []).forEach(function (c, i) {
+        if (i > 0) marks.appendChild(el('div.chap', { style: 'left:' + (c.start / d * 100) + '%' }));
+      });
+    }
+
+    // ---- showing the controls ----------------------------------------------------------------------------------
+    function showUI(focusBar) {
+      if (failed) return;
+      var was = uiOn;
+      uiOn = true;
+      root.classList.add('ui');
+      drawUI();
+      drawPill();
+      if ((focusBar || !was) && !VT.nav.pointer && isTop() && !panelOn) VT.nav.focus(scrub, { noScroll: true });
+      bump();
+    }
+    function bump() {
+      if (uiTimer) clearTimeout(uiTimer);
+      uiTimer = setTimeout(function () {
+        if (!engine.paused() && seekTo === null && !panelOn && isTop()) hideUI();
+        else bump();
+      }, UI_MS);
+    }
+    function hideUI() {
+      uiOn = false;
+      root.classList.remove('ui');
+      if (uiTimer) { clearTimeout(uiTimer); uiTimer = null; }
+      drawPill();
+    }
+
+    function doFlash(icon) {
+      flash.innerHTML = u.icon(icon);
+      flash.className = 'p-flash on';
+      if (flashTimer) clearTimeout(flashTimer);
+      flashTimer = setTimeout(function () { flash.className = 'p-flash'; }, 450);
+    }
+    function toggle() {
+      var wasPaused = engine.paused();
+      engine.toggle();
+      doFlash(wasPaused ? 'play' : 'pause');
+    }
+
+    function chapterAt(t) {
+      var chs = (next && next.chapters) || [], found = null;
+      for (var i = 0; i < chs.length; i++) if (chs[i].start <= t) found = chs[i];
+      return found;
+    }
+
+    function drawUI() {
+      var d = engine.duration(), t = seekTo !== null ? seekTo : engine.time();
+      var pct = d ? u.clamp(t / d * 100, 0, 100) : 0;
+      nowText.textContent = u.time(t);
+      durText.textContent = u.time(d);
+      played.style.width = pct + '%';
+      knob.style.left = pct + '%';
+      buf.style.width = (d ? u.clamp(engine.bufferedEnd() / d * 100, 0, 100) : 0) + '%';
+      var ch = chapterAt(t), seg = sb.segmentAt(t);
+      chapterText.textContent = seg ? '• ' + (S.category(seg.category) || {}).label : (ch ? '• ' + ch.title : '');
+      if (seekTo !== null) {
+        target.className = 'target on';
+        target.style.left = pct + '%';
+        target.textContent = u.time(seekTo);
+      } else {
+        target.className = 'target';
+      }
+      var paused = engine.paused();
+      if (playBtn.vtPaused !== paused) {
+        playBtn.vtPaused = paused;
+        playBtn.firstChild.outerHTML = u.icon(paused ? 'play' : 'pause');
+        playBtn.lastChild.textContent = paused ? 'Reproducir' : 'Pausa';
+      }
+      var h = engine.height();
+      qualityBtn.querySelector('.v').textContent = (engine.fixedHeight ? engine.fixedHeight + 'p' : 'Auto') +
+        (h && !engine.fixedHeight ? ' · ' + h + 'p' : '');
+      speedBtn.querySelector('.v').textContent = speed + 'x';
+      var caps = (meta && meta.captions) || [];
+      ccBtn.querySelector('.v').textContent = subTrack >= 0 ? (caps[subTrack].lang || 'Sí').toUpperCase() : 'No';
+      if (statsOn) drawStats();
+    }
+
+    function drawStats() {
+      var s = engine.stats();
+      stats.textContent = [
+        'video      ' + id,
+        'cliente    ' + (meta ? meta.client : '-') + ' (' + VT.api.kind() + ')',
+        'modo       ' + s.mode + (meta && meta.codec ? ' · pedido ' + meta.codec : ''),
+        'tamaño     ' + s.size + (meta && meta.heights && meta.heights.length ? ' · opciones ' + meta.heights.join('/') : ''),
+        'códecs     ' + (s.codecs || (meta && meta.videoCodec) || '-'),
+        'red        ' + (s.bandwidth || '-'),
+        'búfer      ' + s.buffer,
+        'perdidos   ' + (s.dropped || '-'),
+        'anuncios   ' + (meta ? meta.adsBlocked : 0) + ' bloqueados en este video',
+        'sponsor    ' + sb.segments.length + ' segmentos',
+        'velocidad  ' + engine.rate() + 'x'
+      ].join('\n');
+    }
+
+    // ---- seeking -------------------------------------------------------------------------------------------
+    function seekBy(dir) {
+      var now = Date.now();
+      seekCount = now - seekLast < 700 ? seekCount + 1 : 0;
+      seekLast = now;
+      var step = seekCount < 4 ? 10 : (seekCount < 12 ? 30 : 60);
+      var base = seekTo !== null ? seekTo : engine.time();
+      var d = engine.duration();
+      seekTo = u.clamp(base + dir * step, 0, d ? d - 1 : base + dir * step);
+      drawUI();
+      bump();
+      if (seekTimer) clearTimeout(seekTimer);
+      seekTimer = setTimeout(commitSeek, SEEK_COMMIT_MS);
+    }
+    function commitSeek() {
+      if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; }
+      if (seekTo === null) return;
+      var t = seekTo;
+      seekTo = null;
+      engine.seek(t);
+      drawUI();
+    }
+    function jumpTo(fraction) {
+      var d = engine.duration();
+      if (!d) return;
+      engine.seek(d * fraction);
+      showUI(true);
+    }
+    function seekChapter(dir) {
+      var chs = (next && next.chapters) || [];
+      if (!chs.length) { seekBy(dir * 6); return; }
+      var t = engine.time(), goal = null;
+      for (var i = 0; i < chs.length; i++) {
+        if (dir > 0 && chs[i].start > t + 1) { goal = chs[i]; break; }
+        if (dir < 0 && chs[i].start < t - 3) goal = chs[i];
+      }
+      if (goal) { engine.seek(goal.start); VT.ui.toast('Capítulo: <b>' + u.esc(goal.title) + '</b>'); showUI(); }
+    }
+
+    // ---- the buttons ---------------------------------------------------------------------------------------------
+    backBtn.vtActivate = function () { VT.app.back(); };
+    scrub.vtActivate = function () { if (seekTo !== null) commitSeek(); else toggle(); drawUI(); };
+    // with the pointer: a click on the bar seeks there
+    scrub.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var r = bar.getBoundingClientRect();
+      if (r.width > 0) jumpTo(u.clamp((e.clientX - r.left) / r.width, 0, 0.999));
+    });
+    rewindBtn.vtActivate = function () { engine.seek(engine.time() - 10); drawUI(); bump(); };
+    forwardBtn.vtActivate = function () { engine.seek(engine.time() + 10); drawUI(); bump(); };
+    playBtn.vtActivate = function () { toggle(); drawUI(); bump(); };
+    ccBtn.vtActivate = function () { subtitlesMenu(); };
+    speedBtn.vtActivate = function () { speedMenu(); };
+    qualityBtn.vtActivate = function () { qualityMenu(); };
+    moreBtn.vtActivate = function () { optionsMenu(); };
+    moreHint.vtActivate = function () { openPanel(); };
+
+    function qualityMenu() {
+      var heights = engine.heights();
+      var items = [{ label: 'Automática', hint: engine.height() ? 'ahora ' + engine.height() + 'p' : '',
+                     checked: !engine.fixedHeight, onSelect: function () { engine.setHeight(0); drawUI(); } }];
+      heights.forEach(function (h) {
+        items.push({ label: h + 'p', hint: h >= 720 ? 'HD' : '', checked: engine.fixedHeight === h,
+                     onSelect: function () { engine.setHeight(h); VT.ui.toast('Calidad: <b>' + h + 'p</b>'); drawUI(); } });
+      });
+      if (heights.length < 2) items.push({ label: 'Este video solo tiene una calidad disponible aquí', inert: true });
+      VT.ui.menu('Calidad', items);
+    }
+
+    function speedMenu() {
+      VT.ui.menu('Velocidad', SPEEDS.map(function (r) {
+        return { label: r === 1 ? 'Normal' : r + 'x', checked: speed === r,
+                 onSelect: function () { speed = r; engine.setRate(r); drawUI(); } };
+      }));
+    }
+
+    function subtitlesMenu() {
+      var caps = (meta && meta.captions) || [];
+      if (!caps.length) { VT.ui.toast('Este video no tiene subtítulos'); return; }
+      VT.ui.menu('Subtítulos', [{ label: 'Desactivados', checked: subTrack < 0, onSelect: function () { setSubtitles(-1); } }]
+        .concat(caps.map(function (c, i) {
+          return { label: (c.name || c.lang) + (c.auto ? ' (automáticos)' : ''), checked: subTrack === i,
+                   onSelect: function () { setSubtitles(i); } };
+        })));
+    }
+
+    function optionsMenu() {
+      if (!meta) return;
+      var caps = meta.captions || [];
+      var items = [
+        { label: 'Calidad', hint: engine.fixedHeight ? engine.fixedHeight + 'p' : 'Automática', onSelect: qualityMenu },
+        { label: 'Velocidad', hint: speed + 'x', onSelect: speedMenu },
+        { label: 'Subtítulos', hint: subTrack >= 0 ? (caps[subTrack].name || caps[subTrack].lang) : (caps.length ? 'No' : 'No hay'),
+          onSelect: subtitlesMenu },
+        { label: 'SponsorBlock', hint: S.get('sbEnabled') ? 'Activado' : 'Desactivado', onSelect: function () {
+          S.set('sbEnabled', !S.get('sbEnabled'));
+          VT.ui.toast('SponsorBlock ' + (S.get('sbEnabled') ? 'activado' : 'desactivado'));
+          if (S.get('sbEnabled') && !sb.segments.length) loadSegments(); else sb.update();
+          drawMarks();
+        } },
+        { label: 'Información técnica', hint: statsOn ? 'Visible' : '', onSelect: function () {
+          statsOn = !statsOn; stats.className = 'p-stats' + (statsOn ? ' on' : ''); if (statsOn) drawStats();
+        } }
+      ];
+      var cid = meta.channelId || item.channelId;
+      if (cid) {
+        items.push({ label: 'Ir al canal', hint: meta.channel, onSelect: function () {
+          save();
+          VT.app.open('channel', { id: cid, title: meta.channel, thumb: next && next.owner ? next.owner.thumb : '' });
+        } });
+        var following = VT.lib.isFollowing(cid);
+        items.push({ label: following ? 'Dejar de seguir el canal' : 'Seguir el canal', hint: meta.channel, onSelect: function () {
+          if (following) VT.lib.unfollow(cid);
+          else VT.lib.follow({ id: cid, title: meta.channel, thumb: next && next.owner ? next.owner.thumb : '' });
+          VT.ui.toast(following ? 'Dejaste de seguir a <b>' + u.esc(meta.channel) + '</b>' : 'Ahora sigues a <b>' + u.esc(meta.channel) + '</b>');
+        } });
+      }
+      VT.ui.menu('Opciones', items);
+    }
+
+    // ---- more videos and chapters (below the controls) ------------------------------------------------------
+    function openPanel() {
+      if (!next || panelOn) return;
+      commitSeek();
+      u.empty(panel);
+      var first = null;
+      if (next.chapters && next.chapters.length) {
+        var crow = VT.ui.row('Capítulos');
+        var current = chapterAt(engine.time());
+        next.chapters.forEach(function (c) {
+          var card = el('div.chap-card', { 'data-f': true }, [el('div.t', { text: u.time(c.start) }), el('div.n', { text: c.title })]);
+          card.vtActivate = function () { engine.seek(c.start); closePanel(); };
+          crow.add(card);
+          if (current === c) first = card;
+        });
+        panel.appendChild(crow.el);
+      }
+      var rrow = VT.ui.row('Más videos', { card: { onSelect: function (v) { playOther(v); } } });
+      rrow.set(next.related.slice(0, 20));
+      panel.appendChild(rrow.el);
+      panelOn = true;
+      root.classList.add('panel');
+      drawPill();
+      bump();
+      VT.nav.focus(first || rrow.track.querySelector('[data-f]') || panel.querySelector('[data-f]'));
+    }
+    function closePanel() {
+      panelOn = false;
+      root.classList.remove('panel');
+      showUI(false);
+      VT.nav.focus(buttons.querySelector('.pbtn'), { noScroll: true });
+    }
+
+    function playOther(v) {
+      save();
+      VT.app.replace('player', { id: v.id, item: v });
+    }
+
+    // ---- the end -------------------------------------------------------------------------------------------
+    function onEnded() {
+      save(true);
+      var up = next && next.related && next.related.filter(function (v) { return !v.live; })[0];
+      if (!S.get('autoplay') || !up) { showUI(true); return; }
+      var left = 6;
+      function draw() {
+        nextBox.innerHTML = '<div class="lbl">Siguiente en ' + left + ' s · OK para verlo ya · Atrás para quedarte</div>' +
+          '<div class="t">' + u.esc(up.title) + '</div>';
+      }
+      draw();
+      nextBox.className = 'p-next on';
+      nextBox.vtUp = up;
+      nextTimer = setInterval(function () {
+        left--;
+        if (left <= 0) { cancelNext(); playOther(up); } else draw();
+      }, 1000);
+    }
+    function cancelNext() {
+      if (nextTimer) { clearInterval(nextTimer); nextTimer = null; }
+      nextBox.className = 'p-next';
+      var up = nextBox.vtUp;
+      nextBox.vtUp = null;
+      return up;
+    }
+
+    // ---- history ---------------------------------------------------------------------------------------------
+    function save(ended) {
+      if (!meta || failed || meta.live) return;
+      var d = engine.duration() || meta.duration;
+      if (!d) return;
+      VT.lib.remember({ id: id, title: meta.title || item.title, channel: meta.channel || item.channel,
+                        channelId: meta.channelId || item.channelId, duration: Math.round(d),
+                        t: Math.round(ended ? d : engine.time()) });
+    }
+
+    // ---- loading -------------------------------------------------------------------------------------------
+    function fail(message) {
+      failed = true;
+      hideUI();
+      spinner.className = 'spinner p-spinner';
+      u.empty(errorBox);
+      errorBox.appendChild(VT.ui.message('No se pudo reproducir', message, [
+        { label: 'Reintentar', fn: function () { u.empty(errorBox); failed = false; start(true); } },
+        { label: 'Volver', fn: function () { VT.app.back(); } }
+      ]));
+      VT.nav.focusFirst(errorBox);
+    }
+
+    function start(fresh, at) {
+      spinner.className = 'spinner p-spinner on';
+      VT.api.video(id, { maxHeight: S.get('maxHeight'), codec: S.get('codec'), fresh: fresh }).then(function (m) {
+        if (!alive) return;
+        meta = m;
+        title.textContent = m.title || item.title;
+        subline.textContent = m.channel || item.channel || '';
+        var startAt = at || params.t || 0;
+        var seen = VT.lib.progress(id);
+        var resumed = false;
+        if (!at && !params.t && S.get('resume') && seen && seen.t > 10 && m.duration && seen.t < m.duration - 20) {
+          startAt = seen.t;
+          resumed = true;
+        }
+        VT.log.info('reproduciendo', id, m.client, m.mode, (m.heights || []).join('/'));
+        return engine.load(m, startAt).then(function () {
+          if (!alive) return;
+          spinner.className = 'spinner p-spinner';
+          showUI(true);
+          if (resumed) VT.ui.toast('Continuando desde <b>' + u.time(startAt) + '</b>', 3500);
+          if (S.get('subtitles') && subTrack < 0) autoSubtitles();
+          else if (subTrack >= 0) setSubtitles(subTrack, true);
+          drawMarks();
+        });
+      }).catch(function (err) {
+        if (!alive) return;
+        VT.log.warn('no se pudo reproducir', id, err && err.message);
+        var msg = (err && err.message) || 'Error desconocido';
+        if (err && err.kind === 'age') msg = 'YouTube pide iniciar sesión para ver este video (restricción de edad).';
+        if (err && err.kind === 'blocked') msg = 'YouTube rechazó la petición ("' + msg + '"). Espera unos minutos y reintenta.';
+        fail(msg);
+      });
+    }
+
+    function loadSegments() {
+      var cats = S.CATEGORIES.filter(function (c) { return S.behaviour(c.id) !== 'ignore'; }).map(function (c) { return c.id; });
+      if (!cats.length) return;
+      VT.api.segments(id, cats).then(function (list) {
+        if (!alive) return;
+        sb.setSegments(list);
+        drawMarks();
+        if (sb.segments.length) VT.log.info('sponsorblock:', sb.segments.length, 'segmentos');
+      }, function (err) { VT.log.warn('sponsorblock:', err.message); });
+    }
+
+    function loadExtras() {
+      VT.api.next(id).then(function (n) {
+        if (!alive) return;
+        next = n;
+        if (n.owner && n.owner.thumb) { u.empty(avatar); avatar.appendChild(VT.ui.picture(n.owner.thumb)); }
+        var extra = [meta ? meta.channel : item.channel, n.views, n.date].filter(function (x) { return x; });
+        subline.textContent = extra.join(' • ');
+        drawMarks();
+      }, function (err) { VT.log.warn('relacionados:', err.message); next = { related: [], chapters: [] }; });
+      if (S.get('sbEnabled')) loadSegments();
+    }
+
+    // ---- subtitles ---------------------------------------------------------------------------------------------
+    function autoSubtitles() {
+      var tracks = (meta && meta.captions) || [];
+      var lang = S.get('subtitleLang') || 'es';
+      for (var i = 0; i < tracks.length; i++) if (tracks[i].lang.indexOf(lang) === 0 && !tracks[i].auto) return setSubtitles(i, true);
+      for (var j = 0; j < tracks.length; j++) if (tracks[j].lang.indexOf(lang) === 0) return setSubtitles(j, true);
+    }
+
+    function setSubtitles(i, quiet) {
+      subTrack = i;
+      drawUI();
+      if (i < 0) { subs.clear(); if (!quiet) VT.ui.toast('Subtítulos desactivados'); return; }
+      var track = meta.captions[i];
+      subs.load(track.url).then(function (n) {
+        if (!quiet) VT.ui.toast('Subtítulos: <b>' + u.esc(track.name || track.lang) + '</b>' + (n ? '' : ' (vacíos)'));
+      }, function (err) { VT.ui.toast('No se pudieron cargar los subtítulos: ' + u.esc(err.message)); });
+    }
+
+    // ---- the video element -----------------------------------------------------------------------------------
+    video.addEventListener('waiting', function () { if (!failed) spinner.className = 'spinner p-spinner on'; });
+    video.addEventListener('playing', function () { spinner.className = 'spinner p-spinner'; drawUI(); });
+    video.addEventListener('pause', function () { if (!failed && isTop()) showUI(false); });
+    video.addEventListener('play', function () { cancelNext(); drawUI(); });
+    video.addEventListener('seeked', function () { sb.update(); });
+    video.addEventListener('ended', onEnded);
+    video.addEventListener('loadedmetadata', drawMarks);
+    root.addEventListener('mousemove', function () { if (VT.nav.pointer && !failed) showUI(false); });
+
+    engine.on('error', function (e) {
+      if (!alive || !e.fatal || failed) return;
+      var at = engine.time();
+      retries++;
+      if (retries === 1) {             // an expired address: ask the source again, from the same second
+        VT.log.warn('error fatal, pidiendo el video de nuevo en', at);
+        engine.unload();
+        start(true, at);
+      } else if (retries === 2 && meta && meta.progressive && engine.mode === 'dash') {
+        VT.log.warn('error fatal otra vez, usando el archivo 360p');
+        engine.unload();
+        engine._loadPlain(meta.progressive, at, 'progresivo (respaldo)').catch(function (err) { fail(err.message); });
+      } else {
+        fail(e.message);
+      }
+    });
+
+    // ---- keys --------------------------------------------------------------------------------------------------
+    function onKey(name, e) {
+      if (failed) return false;                                    // the error's buttons; Back leaves
+      if (nextTimer) {
+        if (name === 'enter') { playOther(cancelNext()); return true; }
+        if (name === 'back') { cancelNext(); showUI(true); return true; }
+      }
+      switch (name) {                                              // keys other remotes have
+        case 'menu': case 'blue': optionsMenu(); return true;
+        case 'digit': var n = VT.keys.digit(e); if (n >= 0) jumpTo(n / 10); return true;
+        case 'playPause': toggle(); showUI(); return true;
+        case 'play': engine.play(); showUI(); return true;
+        case 'pause': engine.pause(); showUI(); return true;
+        case 'stop': VT.app.back(); return true;
+        case 'ff': showUI(true); seekBy(1); return true;
+        case 'rw': showUI(true); seekBy(-1); return true;
+        case 'chUp': seekChapter(1); return true;
+        case 'chDown': seekChapter(-1); return true;
+        case 'green': if (pillKind) pillAction(); return true;
+        case 'yellow': if (sb.undo()) VT.ui.toast('Salto deshecho'); return true;
+        case 'red': statsOn = !statsOn; stats.className = 'p-stats' + (statsOn ? ' on' : ''); if (statsOn) drawStats(); return true;
+      }
+      if (panelOn) {
+        bump();
+        if (name === 'back') { closePanel(); return true; }
+        if (name === 'up') {
+          var rows = panel.querySelectorAll('.row'), cur = VT.nav.current();
+          if (!cur || !rows.length || rows[0].contains(cur)) { closePanel(); return true; }
+        }
+        return false;                                              // moving among the cards
+      }
+      if (!uiOn) {
+        if (name === 'enter') {
+          if (pillKind) pillAction();
+          else { toggle(); showUI(true); }
+          return true;
+        }
+        if (name === 'left' || name === 'right') { showUI(true); seekBy(name === 'right' ? 1 : -1); return true; }
+        if (name === 'up' || name === 'down') { showUI(true); return true; }
+        return name !== 'back';                                    // Back leaves the video
+      }
+      bump();
+      var cur2 = VT.nav.current();
+      if (cur2 === scrub) {
+        if (name === 'left' || name === 'right') { seekBy(name === 'right' ? 1 : -1); return true; }
+        if (name === 'enter') { scrub.vtActivate(); return true; }
+      }
+      if (name === 'down' && cur2 && (buttons.contains(cur2) || cur2 === moreHint)) { openPanel(); return true; }
+      if (name === 'back') {
+        if (seekTo !== null) { seekTo = null; if (seekTimer) clearTimeout(seekTimer); drawUI(); return true; }
+        hideUI();
+        return true;
+      }
+      return false;                                                // arrows and OK among the buttons
+    }
+
+    return {
+      el: root,
+      onShow: function (first) {
+        if (!first) { VT.nav.restore(); showUI(false); return; }
+        start(false);
+        loadExtras();
+        tick = setInterval(function () {
+          if (!alive) return;
+          sb.update();
+          if (subs.cues.length) subs.render(engine.time());
+          if (uiOn) drawUI();
+          if (pillKind === 'undo' && Date.now() > undoUntil) drawPill();
+        }, 150);
+        saveTimer = setInterval(function () { if (!engine.paused()) save(); }, 5000);
+      },
+      onHide: function () { engine.pause(); save(); },
+      onKey: onKey,
+      onClick: function () {                                       // a click on the picture
+        if (failed) return;
+        if (!uiOn) showUI(false); else { toggle(); drawUI(); }
+      },
+      destroy: function () {
+        save();
+        alive = false;
+        clearInterval(tick);
+        clearInterval(saveTimer);
+        if (uiTimer) clearTimeout(uiTimer);
+        if (seekTimer) clearTimeout(seekTimer);
+        if (undoTimer) clearTimeout(undoTimer);
+        cancelNext();
+        sb.reset();
+        engine.unload();
+      }
+    };
+  };
+})();

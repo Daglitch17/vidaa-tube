@@ -1,0 +1,8 @@
+logs/
+.mock-media/
+tests/out/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+respaldos-tv/

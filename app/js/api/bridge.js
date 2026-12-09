@@ -1,0 +1,65 @@
+/* VidaaTube — the bridge (bridge/vidaatube.py on a computer of the same network) as the app's source. */
+(function () {
+  'use strict';
+  var VT = window.VT;
+  var u = VT.u;
+
+  function Bridge(base) {
+    this.kind = 'bridge';
+    this.base = (base || '').replace(/\/+$/, '');
+  }
+
+  Bridge.prototype.url = function (path, params) { return this.base + path + u.qs(params || {}); };
+  Bridge.prototype.abs = function (path) {
+    if (!path) return path;
+    return path.charAt(0) === '/' ? this.base + path : path;
+  };
+
+  Bridge.prototype.status = function () { return u.getJSON(this.url('/api/status'), { timeout: 4000 }); };
+
+  Bridge.prototype.search = function (q, cont, videosOnly) {
+    return u.getJSON(this.url('/api/search', { q: q, cont: cont, videos: videosOnly ? 1 : null }));
+  };
+
+  Bridge.prototype.suggest = function (q) {
+    return u.getJSON(this.url('/api/suggest', { q: q }), { timeout: 5000 })
+      .then(function (r) { return r.suggestions || []; });
+  };
+
+  Bridge.prototype.channel = function (id, cont) {
+    return u.getJSON(this.url('/api/channel', { id: id, cont: cont }));
+  };
+
+  Bridge.prototype.next = function (id) { return u.getJSON(this.url('/api/next', { id: id })); };
+
+  Bridge.prototype.feed = function (ids) {
+    if (!ids.length) return Promise.resolve([]);
+    return u.getJSON(this.url('/api/feed', { ids: ids.join(',') }), { timeout: 30000 })
+      .then(function (r) { return r.items || []; });
+  };
+
+  Bridge.prototype.video = function (id, opts) {
+    var self = this;
+    opts = opts || {};
+    return u.getJSON(this.url('/api/video', { id: id, maxh: opts.maxHeight, codec: opts.codec, fresh: opts.fresh ? 1 : null }),
+      { timeout: 45000 }).then(function (info) {
+      info.dash = self.abs(info.dash);
+      info.progressive = self.abs(info.progressive);
+      (info.captions || []).forEach(function (c) { c.url = self.abs(c.url); });
+      return info;
+    });
+  };
+
+  Bridge.prototype.segments = function (id, categories) {
+    return u.getJSON(this.url('/api/sb', { id: id, cats: categories.join(',') }), { timeout: 8000 })
+      .then(function (r) { return r.segments || []; });
+  };
+
+  Bridge.prototype.viewed = function (uuid) {
+    return u.http('POST', this.url('/api/sb/viewed', { uuid: uuid }), { json: false }).catch(function () {});
+  };
+
+  Bridge.prototype.logUrl = function () { return this.url('/__log'); };
+
+  VT.BridgeBackend = Bridge;
+})();
