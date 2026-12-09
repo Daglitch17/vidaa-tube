@@ -7,7 +7,11 @@
    never show the icon). The list as it was before the first change is kept on the TV, to put it back.
 
    The entry opens the address the app was opened from (the bridge's, or a copy hosted on the web), with
-   ?launcher=1: opened from the TV's apps, the app does not offer itself again. */
+   ?launcher=1: opened from the TV's apps, the app does not offer itself again.
+
+   A second entry, "YouTube sin anuncios", opens YouTube's own TV app (www.youtube.com/tv) in the TV's browser
+   engine, where the injector (bridge/inyector.py, from a phone or a computer) takes its ads out through VIDAA's
+   debugging port, as TizenTube does on Samsung. */
 (function () {
   'use strict';
   var VT = window.VT;
@@ -16,6 +20,9 @@
 
   var APP_ID = 'vidaatube';
   var APP_NAME = 'VidaaTube';
+  var YTTV = { id: 'vidaatube-yttv', name: 'YouTube sin anuncios',
+               url: function () { return 'https://www.youtube.com/tv'; },
+               icon: function () { return base() + 'img/icon-tv.png'; } };
   var REGISTRY = 'websdk/Appinfo.json';
   var MODE = 6;
   var NEVER = 'vt.install.never';       // "no volver a preguntar"
@@ -48,6 +55,7 @@
     return base() + '?' + keep.join('&');
   }
   function iconUrl() { return base() + 'img/icon.png'; }
+  var VIDAATUBE = { id: APP_ID, name: APP_NAME, url: appUrl, icon: iconUrl };
 
   // -- the TV's list of apps ---------------------------------------------------------------------------------
 
@@ -69,20 +77,21 @@
       return false;
     }
   }
-  function indexOf(doc) {
-    for (var i = 0; i < doc.AppInfo.length; i++) if (doc.AppInfo[i] && doc.AppInfo[i].Id === APP_ID) return i;
+  function indexOf(doc, id) {
+    for (var i = 0; i < doc.AppInfo.length; i++) if (doc.AppInfo[i] && doc.AppInfo[i].Id === (id || APP_ID)) return i;
     return -1;
   }
-  function entry() {
-    var url = appUrl(), icon = iconUrl();
-    return { Id: APP_ID, AppName: APP_NAME, Title: APP_NAME, URL: url, StartCommand: url, IconURL: icon,
+  function entry(app) {
+    app = app || VIDAATUBE;
+    var url = app.url(), icon = app.icon();
+    return { Id: app.id, AppName: app.name, Title: app.name, URL: url, StartCommand: url, IconURL: icon,
              Icon_96: icon, Image: icon, Thumb: icon, Type: 'Browser', InstallTime: new Date().toISOString().slice(0, 10),
              RunTimes: 0, StoreType: 'custom', PreInstall: false };
   }
   /* asks the launcher to load its list again (some firmware only does it after a restart) */
-  function refreshLauncher() {
+  function refreshLauncher(id) {
     var msg = JSON.stringify({ type: 'APPMessage', MsgType: 'appControl', action: 'updateAppState', source: 'browser',
-      startAppType: 2, param: { event: 'AllAppsUpdate', SubModuleName: 'AllApps', startFrom: '', appInfo: APP_ID } });
+      startAppType: 2, param: { event: 'AllAppsUpdate', SubModuleName: 'AllApps', startFrom: '', appInfo: id || APP_ID } });
     try {
       if (window.omi_platform && window.omi_platform.sendPlatformMessage) window.omi_platform.sendPlatformMessage(msg);
       else if (window.opera_omi && window.opera_omi.sendPlatformMessage) window.opera_omi.sendPlatformMessage(msg);
@@ -90,21 +99,22 @@
   }
 
   var RESTART = 'Apaga la TV y desconéctala 10 segundos: al encenderla, VidaaTube aparece al final de tus apps.';
+  function restartText(app) { return RESTART.replace('VidaaTube', app.name); }
   var FALLBACK = ' Si no aparece (algunos proyectores no muestran apps de terceros), guarda esta página en los ' +
                  'favoritos del navegador de la TV: funciona igual.';
 
-  function viaLegacy(resolve) {
+  function viaLegacy(app, resolve) {
     if (!canLegacy()) {
       resolve({ ok: false, text: 'La TV no dejó instalar apps desde esta página.' + FALLBACK });
       return;
     }
     try {
-      window.Hisense_installApp(APP_ID, APP_NAME, iconUrl(), iconUrl(), iconUrl(), appUrl(), 'store', function (code) {
+      window.Hisense_installApp(app.id, app.name, app.icon(), app.icon(), app.icon(), app.url(), 'store', function (code) {
         VT.log.info('instalar: Hisense_installApp respondió', code);
-        refreshLauncher();
+        refreshLauncher(app.id);
         if (code === 0) {
-          u.store.set(DONE, Date.now());
-          resolve({ ok: true, method: 'legacy', text: 'La TV aceptó la instalación. ' + RESTART + FALLBACK });
+          if (app === VIDAATUBE) u.store.set(DONE, Date.now());
+          resolve({ ok: true, method: 'legacy', text: 'La TV aceptó la instalación. ' + restartText(app) + FALLBACK });
         } else {
           resolve({ ok: false, text: 'La TV rechazó la instalación (código ' + code + ').' + FALLBACK });
         }
@@ -112,6 +122,62 @@
     } catch (e) {
       resolve({ ok: false, text: 'La TV no dejó instalar apps desde esta página.' + FALLBACK });
     }
+  }
+
+  /* adds (or updates) an app in the TV's list */
+  function installApp(app) {
+    return new Promise(function (resolve) {
+      if (canRegistry()) {
+        var reg = readRegistry();
+        if (reg) {
+          // the list as it was before VidaaTube first touched it, to put it back from Ajustes
+          if (!u.store.get(BACKUP, null)) u.store.set(BACKUP, reg.raw);
+          var i = indexOf(reg.doc, app.id);
+          if (i >= 0) reg.doc.AppInfo[i] = entry(app); else reg.doc.AppInfo.push(entry(app));
+          if (writeRegistry(JSON.stringify(reg.doc))) {
+            var check = readRegistry();
+            refreshLauncher(app.id);
+            if (check && indexOf(check.doc, app.id) >= 0) {
+              if (app === VIDAATUBE) u.store.set(DONE, Date.now());
+              VT.log.info('instalar:', app.name, 'en la lista de apps,', check.doc.AppInfo.length, 'apps');
+              resolve({ ok: true, method: 'registry', text: 'Listo: ' + app.name + ' está en la lista de apps de tu TV. ' +
+                restartText(app) + FALLBACK });
+              return;
+            }
+          }
+          VT.log.warn('instalar: la lista de apps no aceptó el cambio; probando Hisense_installApp');
+        } else {
+          // never written blind: a list that cannot be read could lose every installed app
+          VT.log.warn('instalar: no se pudo leer la lista de apps; no se toca');
+        }
+      }
+      viaLegacy(app, resolve);
+    });
+  }
+
+  function removeApp(app) {
+    if (canRegistry()) {
+      var reg = readRegistry();
+      if (reg && indexOf(reg.doc, app.id) >= 0) {
+        reg.doc.AppInfo.splice(indexOf(reg.doc, app.id), 1);
+        var ok = writeRegistry(JSON.stringify(reg.doc));
+        refreshLauncher(app.id);
+        if (ok && app === VIDAATUBE) u.store.remove(DONE);
+        return ok;
+      }
+    }
+    try {
+      if (fn('Hisense_uninstallApp')) { window.Hisense_uninstallApp(app.id, function () { refreshLauncher(app.id); }); return true; }
+    } catch (e) { /* nothing to do */ }
+    return false;
+  }
+
+  function isInstalled(app) {
+    if (canRegistry()) {
+      var reg = readRegistry();
+      if (reg) return indexOf(reg.doc, app.id) >= 0;
+    }
+    return null;
   }
 
   var install = VT.install = {
@@ -122,57 +188,19 @@
 
     /* true / false when the TV's list can be read; null when it cannot tell */
     installed: function () {
-      if (canRegistry()) {
-        var reg = readRegistry();
-        if (reg) return indexOf(reg.doc) >= 0;
-      }
+      var known = isInstalled(VIDAATUBE);
+      if (known !== null) return known;
       return launched() ? true : null;
     },
+    run: function () { return installApp(VIDAATUBE); },
+    remove: function () { return removeApp(VIDAATUBE); },
 
-    run: function () {
-      return new Promise(function (resolve) {
-        if (canRegistry()) {
-          var reg = readRegistry();
-          if (reg) {
-            // the list as it was before VidaaTube first touched it, to put it back from Ajustes
-            if (!u.store.get(BACKUP, null)) u.store.set(BACKUP, reg.raw);
-            var i = indexOf(reg.doc);
-            if (i >= 0) reg.doc.AppInfo[i] = entry(); else reg.doc.AppInfo.push(entry());
-            if (writeRegistry(JSON.stringify(reg.doc))) {
-              var check = readRegistry();
-              refreshLauncher();
-              if (check && indexOf(check.doc) >= 0) {
-                u.store.set(DONE, Date.now());
-                VT.log.info('instalar: en la lista de apps,', check.doc.AppInfo.length, 'apps');
-                resolve({ ok: true, method: 'registry', text: 'Listo: VidaaTube está en la lista de apps de tu TV. ' + RESTART + FALLBACK });
-                return;
-              }
-            }
-            VT.log.warn('instalar: la lista de apps no aceptó el cambio; probando Hisense_installApp');
-          } else {
-            // never written blind: a list that cannot be read could lose every installed app
-            VT.log.warn('instalar: no se pudo leer la lista de apps; no se toca');
-          }
-        }
-        viaLegacy(resolve);
-      });
-    },
-
-    remove: function () {
-      if (canRegistry()) {
-        var reg = readRegistry();
-        if (reg && indexOf(reg.doc) >= 0) {
-          reg.doc.AppInfo.splice(indexOf(reg.doc), 1);
-          var ok = writeRegistry(JSON.stringify(reg.doc));
-          refreshLauncher();
-          if (ok) u.store.remove(DONE);
-          return ok;
-        }
-      }
-      try {
-        if (fn('Hisense_uninstallApp')) { window.Hisense_uninstallApp(APP_ID, function () { refreshLauncher(); }); return true; }
-      } catch (e) { /* nothing to do */ }
-      return false;
+    /* "YouTube sin anuncios": YouTube's own TV app, for the injector */
+    youtubeTv: {
+      url: YTTV.url,
+      installed: function () { return isInstalled(YTTV); },
+      run: function () { return installApp(YTTV); },
+      remove: function () { return removeApp(YTTV); }
     },
 
     /* puts back the TV's list of apps as it was before VidaaTube changed it */
@@ -182,7 +210,7 @@
       if (!raw || !canRegistry()) return false;
       try { JSON.parse(raw); } catch (e) { return false; }
       var ok = writeRegistry(raw);
-      refreshLauncher();
+      refreshLauncher(APP_ID);
       if (ok) u.store.remove(DONE);
       return ok;
     },

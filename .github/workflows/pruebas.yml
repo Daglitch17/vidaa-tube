@@ -31,4 +31,4 @@ jobs:
       - name: La app es ES5 (lo que entiende el navegador de VIDAA)
         run: |
           npm install --no-save --silent acorn@8
-          for f in $(find app/js -name '*.js'); do npx acorn --ecma5 --silent "$f" || { echo "no es ES5: $f"; exit 1; }; done
+          for f in $(find app/js app/inject -name '*.js'); do npx acorn --ecma5 --silent "$f" || { echo "no es ES5: $f"; exit 1; }; done

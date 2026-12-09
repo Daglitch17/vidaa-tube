@@ -38,6 +38,8 @@ def main(argv=None):
     parser.add_argument("--cookies", default="", help="archivo cookies.txt de YouTube para yt-dlp")
     parser.add_argument("--mock", action="store_true", help="modo demo sin internet (datos y videos de prueba)")
     parser.add_argument("--quiet", action="store_true", help="no imprimir registros")
+    parser.add_argument("--inyectar", nargs="?", const="buscar", default="", metavar="IP_TV",
+                        help="además, quitarle los anuncios a la app oficial de YouTube de la TV (ver bridge/inyector.py)")
     args = parser.parse_args(argv)
 
     if args.mock:
@@ -73,6 +75,12 @@ def main(argv=None):
             print("  yt-dlp:                          %s%s%s" % (
                 info["version"], ", JavaScript: " + "/".join(info["js"]) if info["js"] else ", sin Deno ni Node (instala deno)",
                 ", cookies de " + info["cookies"] if info["cookies"] else ""))
+    if args.inyectar:
+        import threading
+        import inyector
+        threading.Thread(target=inyector.main, args=([] if args.inyectar == "buscar" else [args.inyectar],),
+                         daemon=True).start()
+        print("  YouTube para TV sin anuncios:    inyector activo (abre «YouTube sin anuncios» en la TV)")
     print("  Ctrl+C para salir.")
     print("")
     try:

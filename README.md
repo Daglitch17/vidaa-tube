@@ -39,6 +39,25 @@ sudo pacman -S yt-dlp yt-dlp-ejs deno
 Si sigue pasando, abre el puente con tu sesión de YouTube de Firefox:
 `python bridge/vidaatube.py --cookies-navegador firefox`.
 
+## YouTube sin anuncios, sin el puente (experimental)
+
+Otra forma, como TizenTube en Samsung: la app oficial de YouTube para TV, con tu cuenta, y un inyector que le
+quita los anuncios al abrirla. Solo hace falta el celular o la computadora unos segundos al abrir YouTube.
+
+1. Una vez, en la TV: abre el **Navegador**, escribe `hisense://debug`, elige **debug_on** y apaga y prende la TV.
+   Si no aparece ese menú, tu TV no tiene modo de depuración y esta forma no funciona.
+2. En VidaaTube: **Ajustes → YouTube sin anuncios, sin el puente → Instalar**.
+3. Corre el inyector en la misma red:
+   - En la computadora: `python bridge/inyector.py` (o `python bridge/vidaatube.py --inyectar`).
+   - En un celular Android: instala Termux (de F-Droid) y ahí
+     `pkg install python git`, `git clone https://github.com/Daglitch17/vidaa-tube` y
+     `python vidaa-tube/bridge/inyector.py`.
+4. Abre **YouTube sin anuncios** en el menú de apps. Se recarga una vez y avisa «VidaaTube: YouTube sin anuncios».
+
+`python bridge/inyector.py --diagnostico` dice qué encontró en la TV. En **Ajustes → ¿Puede esta TV usar VidaaTube
+sin el puente?** la TV revisa si puede pedirle los videos a YouTube directo.
+Mientras el modo de depuración esté activo, cualquiera en tu red puede controlar el navegador de la TV.
+
 ## Instalarla como app
 
 En el navegador de la TV la app se maneja con cursor. Instalada en el menú de apps se maneja con las flechas.

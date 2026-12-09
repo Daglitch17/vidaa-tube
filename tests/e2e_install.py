@@ -91,6 +91,37 @@ with sync_playwright() as p:
     page.evaluate("VT.install.restore()")
     check([a["Id"] for a in apps(page)] == ["netflix", "yt"], "restaurar vuelve a la lista original")
 
+    # "YouTube sin anuncios": YouTube's own TV app as a second entry, for the injector
+    page.evaluate("VT.install.youtubeTv.run()")
+    page.wait_for_timeout(300)
+    yt = [a for a in apps(page) if a.get("Id") == "vidaatube-yttv"]
+    check(yt and yt[0]["URL"] == "https://www.youtube.com/tv" and yt[0]["IconURL"].endswith("img/icon-tv.png"),
+          "«YouTube sin anuncios» en la lista de apps")
+    check(page.evaluate("VT.install.youtubeTv.installed()") is True and [a["Id"] for a in apps(page)][:2] == ["netflix", "yt"],
+          "y las demás siguen ahí")
+    page.evaluate("VT.app.go('settings')")
+    page.wait_for_timeout(500)
+    page.evaluate("[].filter.call(document.querySelectorAll('.set-row, [data-f]'), function (r) { return /Instalar «YouTube sin anuncios»/.test(r.textContent) })[0].vtActivate()")
+    page.wait_for_timeout(400)
+    text = page.evaluate("document.querySelector('.dialog').innerText")
+    check("hisense://debug" in text and "inyector.py" in text, "la ventana explica los pasos")
+    page.screenshot(path=os.path.join(OUT, "youtube-sin-anuncios.png"))
+    page.keyboard.press("Escape")
+    page.evaluate("VT.install.youtubeTv.remove()")
+    check(not [a for a in apps(page) if a.get("Id") == "vidaatube-yttv"], "se puede quitar")
+
+    # the check of VidaaTube without the bridge (here Chrome cannot read youtube.com: the answer is "no")
+    page.evaluate("void VT.diag.dialog()")
+    for _ in range(60):
+        page.wait_for_timeout(500)
+        if "Camino 1" in page.evaluate("document.querySelector('.dialog').innerText"):
+            break
+    text = page.evaluate("document.querySelector('.dialog').innerText")
+    check("Camino 1" in text and "Camino 2" in text and "HiUtils_createRequest()" in text, "el diagnóstico muestra los dos caminos")
+    check("Para el camino 1 hace falta el puente" in text, "y dice que aquí hace falta el puente")
+    page.screenshot(path=os.path.join(OUT, "diagnostico.png"))
+    page.keyboard.press("Escape")
+
     # "no volver a preguntar"
     page.goto(ARGS.url)
     page.evaluate("sessionStorage.clear(); localStorage.removeItem('vt.install.done')")

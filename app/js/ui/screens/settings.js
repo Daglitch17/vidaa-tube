@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.4.0';
+  var VERSION = '0.5.0';
 
   S.on('change', function (key, value) {
     if (key === 'homeTopicsText') {
@@ -22,6 +22,42 @@
     sc.page.appendChild(list);
     var root = sc.root;
     var rows = [];
+
+    function youtubeTvDialog() {
+      var h = null;
+      var steps = el('ol.yttv-steps', null, [
+        el('li', { text: 'Una sola vez, en la TV: abre el Navegador, escribe hisense://debug, elige debug_on y apaga y ' +
+          'prende la TV. Si no aparece ese menú, tu TV no tiene el modo de depuración y este camino no funciona.' }),
+        el('li', { text: 'En tu celular Android (Termux) o tu computadora, en la misma red: python bridge/inyector.py. ' +
+          'Busca la TV solo y se queda esperando.' }),
+        el('li', { text: 'Abre «YouTube sin anuncios» en el menú de apps. Se recarga una vez y aparece «VidaaTube: YouTube ' +
+          'sin anuncios». Con eso ya puedes cerrar el inyector.' })
+      ]);
+      var text = el('p', { text: 'Es la app oficial de YouTube para TV, con tu cuenta y sin el bloqueo de bots. Sin el ' +
+        'inyector se ve con anuncios.' });
+      var buttons = el('div');
+      var box = el('div.dialog.wide', null, [el('h2', { text: 'YouTube sin anuncios' }), text, steps, buttons]);
+      function finish(msg) {
+        u.empty(buttons);
+        text.textContent = msg;
+        var ok = VT.ui.button('Entendido', function () { h.close(); redraw(); }, true);
+        buttons.appendChild(ok);
+        VT.nav.focus(ok);
+      }
+      if (VT.install.available()) {
+        buttons.appendChild(VT.ui.button('Instalar', function () {
+          u.empty(buttons);
+          text.textContent = 'Instalando…';
+          VT.install.youtubeTv.run().then(function (r) { finish(r.text); });
+        }, true));
+      } else {
+        text.textContent += ' Esta página no puede instalar apps en la TV: abre ' + VT.install.youtubeTv.url() +
+          ' en el navegador de la TV y guárdala en favoritos.';
+      }
+      buttons.appendChild(VT.ui.button('Cerrar', function () { h.close(); }));
+      h = VT.ui.overlay(box);
+      return h;
+    }
 
     function section(text) { list.appendChild(el('div.set-section', { text: text })); }
 
@@ -242,6 +278,23 @@
           });
         });
       }
+
+      section('YouTube sin anuncios, sin el puente');
+      row('Instalar «YouTube sin anuncios»', 'La app oficial de YouTube para TV en tu menú; el inyector de tu celular o ' +
+          'computadora le quita los anuncios al abrirla', function () {
+        var inst = VT.device.isVidaa ? VT.install.youtubeTv.installed() : null;
+        if (inst === true) return 'Instalada';
+        if (VT.install.available()) return 'Disponible';
+        return VT.device.isVidaa ? 'No disponible aquí' : 'Solo en una TV VIDAA';
+      }, function () { youtubeTvDialog(); });
+      if (VT.device.isVidaa && VT.install.youtubeTv.installed() === true) {
+        row('Quitar «YouTube sin anuncios»', null, null, function () {
+          VT.ui.toast(VT.install.youtubeTv.remove() ? 'Quitada. Reinicia la TV para que desaparezca el ícono.' : 'La TV no dejó quitarla.', 5000);
+          redraw();
+        });
+      }
+      row('¿Puede esta TV usar VidaaTube sin el puente?', 'Revisa si la TV deja hablar con YouTube directo y qué funciones tiene',
+        null, function () { VT.diag.dialog(); });
 
       section('Datos en esta TV');
       row('Borrar historial', null, function () { return VT.lib.history().length + ' videos'; }, function () {

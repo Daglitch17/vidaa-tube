@@ -449,3 +449,14 @@ html.t-light .dialog .kbd .key.focus { background: #0f0f0f; color: #fff; }
 .player.chapters .p-shade-bottom { height: 75%; background: linear-gradient(transparent, rgba(0,0,0,.92) 45%); }
 .pc-card .pc-t, .pc-card .pc-n, .p-chapters .row-title { text-shadow: 0 .2rem .6rem #000; }
 .pc-card .pc-t { color: #8cc8ff; }
+
+/* --- "YouTube sin anuncios" and the check of VidaaTube without the bridge -------------------------------------- */
+.yttv-steps { margin: 1.6rem 0 2rem 3rem; padding: 0; font-size: 2.3rem; line-height: 1.45; }
+.yttv-steps li { margin-bottom: 1.2rem; }
+.diag h3 { font-size: 2.4rem; margin: 2rem 0 1rem; }
+.diag-line { font-size: 2.2rem; line-height: 1.5; }
+.diag-mark { display: inline-block; width: 3.2rem; font-weight: 700; }
+.diag-line.ok .diag-mark { color: #2ba640; }
+.diag-line.no .diag-mark { color: #ff4e45; }
+.diag-fns, .diag-small { font-size: 1.9rem; opacity: .8; word-break: break-all; }
+.dialog .diag { max-height: 62vh; overflow-y: auto; }
