@@ -222,6 +222,6 @@
     });
   }
 
-  VT.log.info('VidaaTube 0.3.2', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  VT.log.info('VidaaTube 0.3.3', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

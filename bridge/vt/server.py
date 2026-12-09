@@ -9,6 +9,7 @@ import mimetypes
 import os
 import posixpath
 import re
+import sys
 import socket
 import threading
 import time
@@ -22,7 +23,7 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -589,8 +590,20 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, data, ctype)
 
 
+# The TV closes connections whenever it likes: an idle keep-alive connection, a video segment it no longer wants
+# (a seek, another quality), the app closed. That is normal, not an error worth a traceback in the terminal.
+GONE = (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError)
+
+
+class BridgeServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], GONE):
+            return
+        ThreadingHTTPServer.handle_error(self, request, client_address)
+
+
 def make_server(bridge, host="0.0.0.0", port=8787):
     handler = type("BoundHandler", (Handler,), {"bridge": bridge})
-    server = ThreadingHTTPServer((host, port), handler)
-    server.daemon_threads = True
-    return server
+    return BridgeServer((host, port), handler)

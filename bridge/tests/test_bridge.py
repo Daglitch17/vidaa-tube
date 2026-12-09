@@ -443,3 +443,30 @@ def test_ytdlp_not_asked_when_the_bridge_clients_work(upstream):
     yt = fresh_yt(upstream)
     yt.ytdlp = FakeYtDlp(upstream, fake_info(upstream))
     assert yt.streams("mockVid0014", 1080, "avc1")["client"] == "ANDROID_VR" and yt.ytdlp.calls == 0
+
+
+def test_a_tv_that_hangs_up_leaves_no_traceback(upstream, tmp_path, capsys):
+    """The TV drops keep-alive connections and segments it no longer wants: no "Exception occurred..." in the
+    terminal (reported on Python 3.14)."""
+    import socket
+    import struct
+    import time
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "index.html").write_text("<!doctype html><title>t</title>")
+    bridge = server.Bridge(upstream, str(app), quiet=True, mock=True)
+    httpd = server.make_server(bridge, "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        for _ in range(3):
+            sock = socket.create_connection(httpd.server_address)
+            sock.sendall(b"GET /api/status HTTP/1.1\r\nHost: x\r\n\r\n")
+            sock.recv(64)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # a reset, not a close
+            sock.close()
+        time.sleep(0.5)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "ConnectionResetError" not in err
