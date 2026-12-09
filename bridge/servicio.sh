@@ -56,7 +56,7 @@ After=network-online.target
 [Service]
 User=$USER_NAME
 WorkingDirectory=$REPO
-Environment=PATH=$HOME_DIR/.deno/bin:$HOME_DIR/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=$HOME_DIR/vidaatube-env/bin:$HOME_DIR/.deno/bin:$HOME_DIR/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=PYTHONUNBUFFERED=1
 ExecStart=$PY_PATH $REPO/bridge/vidaatube.py $ARGS
 Restart=always

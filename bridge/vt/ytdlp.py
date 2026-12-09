@@ -10,7 +10,9 @@ an AAC audio, their index ranges read from the first bytes of each file), the 36
 """
 
 import re
+import os
 import shutil
+import sys
 import struct
 import urllib.parse
 
@@ -69,9 +71,13 @@ def version():
 
 
 def runtimes():
+    """The JavaScript runtimes yt-dlp can use. Also looks beside this Python: "pip install deno" in a virtual
+    environment (the Raspberry Pi guide) leaves deno there, outside the PATH."""
     found = {}
+    here = os.path.dirname(sys.executable or "")
     for key, exe in RUNTIMES:
-        path = shutil.which(exe)
+        path = shutil.which(exe, path=here) if here else None
+        path = path or shutil.which(exe)
         if path:
             found[key] = {"path": path}
     return found

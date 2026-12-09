@@ -20,10 +20,9 @@ Deja la terminal abierta mientras uses la app. Para probarla sin YouTube: `pytho
 Con Raspberry Pi OS Lite (64-bit), de preferencia con cable de red:
 
 ```
-sudo apt update && sudo apt install -y git python3-venv unzip
+sudo apt update && sudo apt install -y git python3-venv
 git clone https://github.com/Daglitch17/vidaa-tube.git
-python3 -m venv ~/vidaatube-env && ~/vidaatube-env/bin/pip install -U "yt-dlp[default]"
-curl -fsSL https://deno.land/install.sh | sh -s -- -y
+python3 -m venv ~/vidaatube-env && ~/vidaatube-env/bin/pip install -U "yt-dlp[default]" deno
 sudo bash vidaa-tube/bridge/servicio.sh
 ```
 
