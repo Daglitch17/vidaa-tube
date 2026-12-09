@@ -411,7 +411,9 @@ def test_ytdlp_formats_become_dash_streams(upstream):
     assert 'indexRange="%d-%d"' % upstream.media.info[134]["index"] in mpd
 
 
-def test_bot_check_everywhere_goes_to_ytdlp(upstream):
+def test_bot_check_everywhere_goes_to_ytdlp(upstream, monkeypatch):
+    # the fake stands in for yt-dlp: the test does not need it installed (GitHub's runners do not have it)
+    monkeypatch.setattr(ytdlp, "available", lambda: True)
     upstream.bot_all = True
     try:
         yt = fresh_yt(upstream)
