@@ -91,7 +91,7 @@ try:
 
         # the bridge written in Ajustes (not in the address) goes with the entry installed in the TV's menu
         page.goto(PAGES + "/app/")
-        page.evaluate("VT.settings.set('backend', 'bridge'); VT.settings.set('bridgeUrl', '%s')" % BRIDGE)
+        page.evaluate("VT.settings.set('bridgeUrl', '%s')" % BRIDGE)
         entry = page.evaluate("VT.install.url()")
         check(entry.startswith(PAGES + "/app/?bridge=" + BRIDGE.replace(":", "%3A").replace("/", "%2F")) and "launcher=1" in entry,
               "la app instalada lleva la dirección del puente (%s)" % entry)

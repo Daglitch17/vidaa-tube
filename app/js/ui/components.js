@@ -122,8 +122,7 @@
         scroller.style.display = 'none';
         msg.style.display = '';
         msg.textContent = text;
-      },
-      setTitle: function (t) { head.textContent = t; }
+      }
     };
     return row;
   };

@@ -11,7 +11,6 @@
   var lastMove = 0;
   var downAt = {};                // keyCode -> time of its keydown (for engines that only send keyup)
   var logged = 0;
-  var keyTester = null;
 
   function isScreenLayer(layer) {
     for (var i = 0; i < stack.length; i++) if (stack[i].layer === layer) return true;
@@ -114,30 +113,7 @@
       while (stack.length) destroy(stack.pop());
       start();
     },
-    current: function () { return stack[stack.length - 1] || null; },
-
-    /* a box that shows each key's codes, to learn a new remote */
-    keyTest: function () {
-      var lines = el('div', { style: 'font-family:monospace;font-size:2.4rem;line-height:3.6rem;min-height:30rem' });
-      var dialog = el('div.dialog.wide', null, [el('h2', { text: 'Probar el control' }),
-        el('p', { text: 'Presiona teclas del control. Atrás dos veces seguidas para salir.' }), lines]);
-      var lastBack = 0;
-      var h = VT.ui.overlay(dialog, {
-        onKey: function (name, e) {
-          var row = e.type + '  keyCode=' + (e.keyCode || e.which) + '  key=' + (e.key || '-') + '  code=' + (e.code || '-') +
-            '  →  ' + (name || '(sin uso)');
-          lines.insertBefore(el('div', { text: row }), lines.firstChild);
-          while (lines.childNodes.length > 8) lines.removeChild(lines.lastChild);
-          if (name === 'back') {
-            if (Date.now() - lastBack < 1200) { keyTester = null; h.close(); }
-            lastBack = Date.now();
-          }
-          return true;
-        },
-        onClose: function () { keyTester = null; }
-      });
-      keyTester = h;
-    }
+    current: function () { return stack[stack.length - 1] || null; }
   };
 
   /* ---- the remote --------------------------------------------------------------------------------------------- */
@@ -181,7 +157,7 @@
     delete downAt[code];
     if (seen && Date.now() - seen < 3000) return;
     var name = VT.keys.name(e);
-    if (!name && !keyTester) return;
+    if (!name) return;
     logKey(e, name);
     app.presses++;
     handle(e, name);
@@ -224,6 +200,6 @@
     });
   }
 
-  VT.log.info('VidaaTube 0.6.2', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  VT.log.info('VidaaTube 0.7.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

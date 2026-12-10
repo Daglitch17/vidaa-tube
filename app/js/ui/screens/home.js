@@ -86,7 +86,7 @@
       return function () {
         return VT.api.feed(follows.map(function (c) { return c.id; })).then(function (items) {
           if (!alive) return;
-          row.set(items.filter(function (v) { return !v.short || !VT.settings.get('hideShorts'); }).slice(0, 24));
+          row.set(items.filter(function (v) { return !v.short; }).slice(0, 24));
           claimFocus();
         }, function (err) { if (alive) row.message('No se pudieron cargar. ' + u.errorText(err)); });
       };
@@ -118,7 +118,7 @@
           u.empty(shelves);
           var list = (p.shelves && p.shelves.length) ? p.shelves : [{ title: 'Recomendados', items: p.items }];
           list.slice(0, 10).forEach(function (sh) {
-            var items = sh.items.filter(function (it) { return !it.short || !VT.settings.get('hideShorts'); });
+            var items = sh.items.filter(function (it) { return !it.short; });
             if (!items.length) return;
             var r = VT.ui.row(sh.title || 'Para ti');
             shelves.appendChild(r.el);

@@ -1,18 +1,11 @@
-/* VidaaTube — settings. OK opens the choices; ← → change a value in place. */
+/* VidaaTube — settings: only what is worth choosing. OK opens the choices; ← → change a value in place. */
 (function () {
   'use strict';
   var VT = window.VT;
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.6.2';
-
-  S.on('change', function (key, value) {
-    if (key === 'homeTopicsText') {
-      S.set('homeTopics', String(value || '').split(',').map(function (t) { return t.trim(); })
-        .filter(function (t) { return t; }).slice(0, 12));
-    }
-  });
+  var VERSION = '0.7.0';
 
   VT.screens.settings = function () {
     var sc = VT.ui.mainScreen('settings', 'keep');
@@ -69,8 +62,8 @@
       return choice(label, desc, key, [[true, 'Sí'], [false, 'No']]);
     }
 
-    function text(label, desc, key, hint, after, extras) {
-      return row(label, desc, function () { return S.get(key) || '—'; }, function () {
+    function text(label, desc, key, hint, after, extras, value) {
+      return row(label, desc, value || function () { return S.get(key) || '—'; }, function () {
         VT.ui.prompt(label, S.get(key) || '', hint, extras).then(function (v) {
           if (v === null) return;
           S.set(key, v);
@@ -80,138 +73,100 @@
       });
     }
 
-    function needsReconnect() { VT.ui.toast('Elige <b>Reconectar</b> para usar la nueva fuente.'); }
-
     function account() {
       section('Cuenta de YouTube');
       if (!VT.api.canAccount()) {
-        row('Iniciar sesión', 'Necesita el puente: tu cuenta se guarda en el puente, no en la TV', function () {
-          return 'No disponible';
-        }, function () { VT.ui.toast('Primero escribe la dirección de tu puente en Fuente de videos'); });
+        row('Iniciar sesión', 'Primero conecta tu puente (abajo)', function () { return 'No disponible'; }, function () {
+          VT.ui.toast('Primero escribe la dirección de tu puente');
+        });
         return;
       }
       if (!VT.api.signedIn()) {
-        var r = row('Iniciar sesión', 'Tus suscripciones, recomendaciones, listas, Ver más tarde y Me gusta. ' +
-          'Escribes un código en youtube.com/activate desde tu teléfono.', null, function () {
+        var r = row('Iniciar sesión', 'Tus suscripciones, recomendaciones, listas y Ver más tarde. ' +
+          'Escribes un código en youtube.com/activate desde tu celular.', null, function () {
           VT.ui.signIn().then(function (a) { if (a) rebuild('acct'); });
         });
         r.vtId = 'acct';
         return;
       }
-      var who = row('Cuenta', 'Sesión guardada en el puente', function () {
-        return VT.api.account.name || 'Conectada';
-      }, function () {});
+      var who = row('Cuenta', null, function () { return VT.api.account.name || 'Conectada'; }, function () {});
       who.vtId = 'acct';
-      toggle('Guardar en tu historial de YouTube', 'Lo que veas aquí aparece en tu historial y en "Seguir viendo"', 'ytHistory');
       row('Cerrar sesión', null, null, function () {
         VT.ui.signOut().then(function (done) { if (done) rebuild('acct'); });
       });
     }
 
-    function appearance() {
-      section('Apariencia');
-      var colors = VT.theme.COLORS.map(function (c) { return [c[0], c[1]]; });
-      choice('Tema', 'Oscuro como YouTube TV, claro, o negro puro para pantallas OLED', 'theme',
-        [['dark', 'Oscuro'], ['light', 'Claro'], ['black', 'Negro puro']]);
-      choice('Color de acento', 'Marcas, botones principales y el teclado', 'accent', colors, null,
-        function () { return VT.theme.swatch('accent'); });
-      choice('Barra de progreso', 'El color de lo visto en los videos y en las miniaturas', 'barColor',
-        [['red', 'Rojo YouTube'], ['gradient', 'Degradado rojo a rosa'], ['accent', 'Igual que el acento']]
-          .concat(colors.filter(function (c) { return c[0] !== 'red'; })), null,
-        function () { return VT.theme.swatch('barColor'); });
-      choice('Resaltado de la selección', 'Cómo se marca lo que tiene el foco', 'focusStyle',
-        [['white', 'Blanco (YouTube TV)'], ['accent', 'Color de acento']]);
-      choice('Tamaño de la interfaz', 'Todo más grande o más chico, según la distancia a la pantalla', 'uiScale',
-        [[90, 'Compacta'], [100, 'Normal'], [110, 'Grande'], [125, 'Muy grande']]);
-      choice('Tamaño de las miniaturas', 'Más chicas: caben más videos por fila', 'cardSize',
-        [['large', 'Grandes'], ['medium', 'Medianas'], ['small', 'Pequeñas']]);
-      choice('Esquinas', null, 'corners', [['round', 'Redondeadas'], ['square', 'Rectas']]);
-      choice('Animaciones', 'Desactívalas si la TV va lenta', 'animations', [[true, 'Sí'], [false, 'No']]);
-      choice('Tamaño de los subtítulos', null, 'subSize',
-        [['small', 'Pequeño'], ['normal', 'Normal'], ['large', 'Grande'], ['xlarge', 'Muy grande']]);
-      choice('Estilo de los subtítulos', null, 'subStyle',
-        [['box', 'Fondo semitransparente'], ['solid', 'Fondo negro'], ['outline', 'Sin fondo, con contorno'],
-         ['yellow', 'Amarillo con contorno']]);
+    function bridge() {
+      section('Puente');
+      text('Dirección del puente', 'Tu Raspberry, por ejemplo https://mi-vidaatube.duckdns.org:8787', 'bridgeUrl',
+        'La dirección de tu puente', function () { VT.app.restart(); }, ['https://', '.duckdns.org', ':8787'],
+        function () {
+          if (!VT.api.ready()) return 'Sin conexión';
+          return (S.get('bridgeUrl') || 'Esta dirección') + ' · conectado';
+        });
     }
 
-    function build() {
-      account();
-      section('Fuente de videos');
-      choice('Fuente', 'De dónde saca los videos la app', 'backend',
-        [['auto', 'Automática'], ['bridge', 'Tu puente (Raspberry o computadora)'], ['invidious', 'Instancia de Invidious']], needsReconnect);
-      text('Dirección del puente', 'Vacío: la misma dirección desde la que abriste la app', 'bridgeUrl',
-        'Por ejemplo http://192.168.1.50:8787', needsReconnect, ['http://', '192.168.', ':8787']);
-      text('Instancia de Invidious', 'Para usar la app sin el puente', 'invidiousUrl',
-        'Por ejemplo https://invidious.ejemplo.com', needsReconnect, ['https://', '.com', '.net']);
-      row('Estado', null, function () {
-        if (!VT.api.ready()) return 'Sin conexión';
-        var s = VT.api.status || {};
-        return (VT.api.kind() === 'bridge' ? 'Puente ' : 'Invidious ') + (s.version || '') + (s.mock ? ' (demo)' : '') +
-          (VT.api.backend.base ? ' · ' + VT.api.backend.base : '');
-      }, function () { VT.app.restart(); });
-      if (VT.api.kind() === 'bridge' && VT.api.status && !VT.api.status.mock) {
-        row('yt-dlp en el puente', 'Se usa cuando YouTube pide confirmar que no eres un bot', function () {
-          var y = (VT.api.status && VT.api.status.ytdlp) || {};
-          if (!y.available) return 'No instalado';
-          return y.version + (y.js && y.js.length ? ' · ' + y.js.join('/') : ' · sin Deno') + (y.cookies ? ' · cookies' : '');
-        }, function () {
-          var y = (VT.api.status && VT.api.status.ytdlp) || {};
-          VT.ui.toast(y.available ? 'Listo: el puente lo usará si YouTube lo rechaza'
-            : 'Instala yt-dlp y deno donde corre el puente (mira el README) y vuelve a abrirlo', 6000);
-        });
-      }
-      row('Reconectar', 'Vuelve a buscar la fuente con estos ajustes', null, function () { VT.app.restart(); });
-
+    function playback() {
       section('Reproducción');
-      choice('Calidad máxima', 'La TV baja la calidad sola si la red no alcanza', 'maxHeight',
-        [[360, '360p'], [480, '480p'], [720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '2160p (4K)']]);
-      choice('Códec de video', 'H.264 funciona en todas las TV; VP9 da más calidad en algunas', 'codec',
-        [['avc1', 'H.264'], ['vp9', 'VP9']]);
-      toggle('Reproducción automática', 'Al terminar, sigue con el primer video relacionado', 'autoplay');
-      toggle('Continuar donde te quedaste', null, 'resume');
+      choice('Calidad máxima', 'Baja sola si tu internet no alcanza', 'maxHeight',
+        [[480, '480p'], [720, '720p'], [1080, '1080p'], [2160, '4K']]);
+      toggle('Reproducción automática', 'Al terminar, sigue con un video relacionado', 'autoplay');
       toggle('Subtítulos al empezar', 'Si el video los tiene en tu idioma', 'subtitles');
-      toggle('Ocultar Shorts', 'Fuera de Inicio y de las listas', 'hideShorts');
+      choice('Tamaño de los subtítulos', null, 'subSize',
+        [['small', 'Pequeño'], ['normal', 'Normal'], ['large', 'Grande'], ['xlarge', 'Muy grande']]);
+    }
 
+    function sponsorBlock() {
       section('SponsorBlock');
-      toggle('SponsorBlock', 'Salta patrocinios y otros segmentos marcados por la comunidad', 'sbEnabled');
-      var behaviours = S.BEHAVIOURS.map(function (b) { return [b.id, b.label]; });
-      S.CATEGORIES.forEach(function (c) {
-        var opts = c.id === 'poi_highlight'
-          ? behaviours.filter(function (b) { return b[0] !== 'skip-once'; })
-          : behaviours;
-        row(c.label, c.desc, function () { return S.behaviourLabel(S.behaviour(c.id)); }, function () {
-          VT.ui.menu(c.label, opts.map(function (o) {
-            return { label: o[1], checked: o[0] === S.behaviour(c.id), onSelect: function () { S.setBehaviour(c.id, o[0]); redraw(); } };
-          }));
-        }, function (step) {
-          var i = 0;
-          for (var j = 0; j < opts.length; j++) if (opts[j][0] === S.behaviour(c.id)) i = j;
-          S.setBehaviour(c.id, opts[(i + step + opts.length) % opts.length][0]);
-          redraw();
-        }, c.color);
+      var st = VT.lib.stats();
+      var modes = [['recommended', 'Recomendado'], ['auto', 'Saltar todo solo'], ['button', 'Solo mostrar el botón'],
+                   ['off', 'Desactivado']];
+      function current() { return S.get('sbEnabled') ? S.get('sbMode') : 'off'; }
+      function set(m) {
+        if (m === 'off') S.set('sbEnabled', false);
+        else { S.set('sbEnabled', true); S.set('sbMode', m); }
+        redraw();
+      }
+      row('Saltar patrocinios', st.skips ? 'Llevas ' + st.skips + ' saltos · ' + Math.round(st.saved / 60) + ' min ahorrados'
+          : 'Patrocinios, intros y "suscríbete", marcados por la comunidad', function () {
+        for (var i = 0; i < modes.length; i++) if (modes[i][0] === current()) return modes[i][1];
+        return '';
+      }, function () {
+        VT.ui.menu('Saltar patrocinios', modes.map(function (o) {
+          return { label: o[1], checked: o[0] === current(), onSelect: function () { set(o[0]); } };
+        }));
+      }, function (step) {
+        var i = 0;
+        for (var j = 0; j < modes.length; j++) if (modes[j][0] === current()) i = j;
+        set(modes[(i + step + modes.length) % modes.length][0]);
       });
-      toggle('Avisar al saltar', 'Un mensaje cada vez que se salta un segmento', 'sbToast');
-      toggle('Ocultar el botón de saltar', 'Tras 4 segundos (con verde lo saltas igual)', 'sbAutoHideButton');
-      toggle('Contar los saltos', 'Avisa a SponsorBlock, de forma anónima, que el segmento sirvió', 'sbTrackSkips');
-      choice('Duración mínima', 'Ignora los segmentos más cortos', 'sbMinDuration',
-        [[0, 'Ninguna'], [1, '1 s'], [2, '2 s'], [3, '3 s'], [5, '5 s'], [10, '10 s']]);
-      row('Tu ahorro', null, function () {
-        var st = VT.lib.stats();
-        return st.skips + ' segmentos · ' + Math.round(st.saved / 60) + ' min';
-      }, function () {});
+    }
 
-      section('Extras');
-      toggle('Return YouTube Dislike', 'Muestra cuántos "No me gusta" tiene cada video (returnyoutubedislike.com)', 'ryd');
-      choice('DeArrow', 'Títulos y miniaturas más claros, elegidos por la comunidad (dearrow.ajay.app)', 'dearrow',
-        [['off', 'Desactivado'], ['titles', 'Solo títulos'], ['both', 'Títulos y miniaturas']]);
+    function appearance() {
+      section('Apariencia');
+      choice('Tema', null, 'theme', [['dark', 'Oscuro'], ['light', 'Claro'], ['black', 'Negro']]);
+      choice('Color de acento', null, 'accent', VT.theme.COLORS.map(function (c) { return [c[0], c[1]]; }), null,
+        function () { return VT.theme.hex(S.get('accent'), '#3ea6ff'); });
+      choice('Tamaño de la interfaz', 'Más grande si ves la pantalla de lejos', 'uiScale',
+        [[90, 'Chica'], [100, 'Normal'], [110, 'Grande'], [125, 'Muy grande']]);
+      choice('Títulos más claros (DeArrow)', 'Títulos sin "clickbait", elegidos por la comunidad', 'dearrow',
+        [['off', 'No'], ['titles', 'Sí']]);
+      row('Temas del inicio', 'Una fila por tema, separados por comas', function () {
+        return (S.get('homeTopics') || []).join(', ') || '—';
+      }, function () {
+        VT.ui.prompt('Temas del inicio', (S.get('homeTopics') || []).join(', '), 'Por ejemplo: Música, Robótica, Noticias')
+          .then(function (v) {
+            if (v === null) return;
+            S.set('homeTopics', v.split(',').map(function (t) { return t.trim(); })
+              .filter(function (t) { return t; }).slice(0, 12));
+            redraw();
+          });
+      });
+    }
 
-      appearance();
-
-      section('Inicio');
-      text('Temas del inicio', 'Una fila por tema, separados por comas', 'homeTopicsText', 'Por ejemplo: Música, Robótica, Noticias');
-
+    function installRows() {
       section('Instalar en la TV');
-      row('Instalar en el menú de apps', 'Para abrir VidaaTube con el control, sin el navegador ni el DNS', function () {
+      row('Instalar en el menú de apps', 'Para abrir VidaaTube desde el inicio de la TV', function () {
         if (VT.install.launched()) return 'Abierta desde el menú';
         var inst = VT.device.isVidaa ? VT.install.installed() : null;
         if (inst === true) return 'Instalada';
@@ -242,49 +197,36 @@
           });
         });
       }
+    }
 
-      section('Datos en esta TV');
-      row('Borrar historial', null, function () { return VT.lib.history().length + ' videos'; }, function () {
+    function others() {
+      section('Más');
+      row('Borrar historial', 'Solo el de esta TV', function () { return VT.lib.history().length + ' videos'; }, function () {
         VT.ui.confirm('¿Borrar el historial?', 'Se borra solo de esta TV.', 'Borrar').then(function (y) {
           if (y) { VT.lib.clearHistory(); redraw(); VT.ui.toast('Historial borrado'); }
         });
       });
-      row('Dejar de seguir a todos', null, function () { return VT.lib.follows().length + ' canales'; }, function () {
-        VT.ui.confirm('¿Dejar de seguir a todos los canales?', null, 'Sí, a todos').then(function (y) {
-          if (!y) return;
-          VT.lib.follows().forEach(function (c) { VT.lib.unfollow(c.id); });
-          redraw();
-        });
-      });
-      row('Listas guardadas', null, function () { return VT.lib.lists().length + ' listas'; }, function () {
-        VT.app.go('library');
-      });
-      row('Restablecer ajustes', 'Vuelve a los valores de fábrica (no borra historial ni canales)', null, function () {
-        VT.ui.confirm('¿Restablecer los ajustes?', null, 'Restablecer').then(function (y) {
+      row('Restablecer ajustes', null, null, function () {
+        VT.ui.confirm('¿Restablecer los ajustes?', 'No borra tu historial ni tus canales.', 'Restablecer').then(function (y) {
           if (y) { S.reset(); VT.app.go('settings'); }
         });
       });
-
-      section('Acerca de');
-      row('VidaaTube', 'SponsorBlock y sin anuncios. Basado en ReVanced y Playtube.', function () {
+      row('VidaaTube', 'Sin anuncios y con SponsorBlock', function () {
         var ads = VT.api.status && VT.api.status.adsBlocked;
-        return 'v' + VERSION + (ads ? ' · ' + ads.total + ' anuncios bloqueados' : '');
+        return 'v' + VERSION + (ads && ads.total ? ' · ' + ads.total + ' anuncios bloqueados' : '');
       }, function () {});
-      row('Probar el control', 'Muestra el código de cada tecla que presiones (también sale en la terminal del puente)', null, function () {
-        VT.app.keyTest();
-      });
-      row('Diagnóstico', 'Datos de la TV y últimos registros', null, function () {
-        var info = VT.device.info();
-        var items = [];
-        for (var k in info) items.push({ label: k + ': ' + info[k] });
-        VT.log.lines().slice(-12).reverse().forEach(function (l) { items.push({ label: l.slice(0, 90) }); });
-        VT.ui.menu('Diagnóstico', items, { keepOpen: true });
-      });
       row('Salir', null, null, function () { VT.device.exit(); });
     }
 
-    // the topics are kept as a list; the text box edits them as one line
-    S.set('homeTopicsText', (S.get('homeTopics') || []).join(', '));
+    function build() {
+      account();
+      bridge();
+      playback();
+      sponsorBlock();
+      appearance();
+      installRows();
+      others();
+    }
 
     /* after signing in or out: the rows again, the focus where it was */
     function rebuild(focusId) {

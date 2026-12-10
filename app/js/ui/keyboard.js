@@ -1,4 +1,4 @@
-/* VidaaTube — the on-screen keyboard (search, and text settings such as an Invidious address). */
+/* VidaaTube — the on-screen keyboard (search, and text settings such as the bridge's address). */
 (function () {
   'use strict';
   var VT = window.VT;

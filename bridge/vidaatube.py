@@ -27,7 +27,6 @@ def main(argv=None):
     parser.add_argument("--app", default=os.path.join(os.path.dirname(HERE), "app"), help="carpeta de la app")
     parser.add_argument("--hl", default="es", help="idioma de YouTube (es)")
     parser.add_argument("--gl", default="MX", help="región de YouTube (MX)")
-    parser.add_argument("--invidious", default="", help="instancia de Invidious de respaldo, p. ej. https://...")
     parser.add_argument("--logs", default=os.path.join(os.path.dirname(HERE), "logs"),
                         help="carpeta para los registros de la TV")
     parser.add_argument("--cuenta", default=os.path.join(os.path.dirname(HERE), "cuenta.json"),
@@ -50,7 +49,7 @@ def main(argv=None):
         upstream = Upstream()
 
     account_path = os.path.join(os.path.dirname(HERE), ".mock-media", "cuenta.json") if args.mock else args.cuenta
-    bridge = server.Bridge(upstream, args.app, hl=args.hl, gl=args.gl, invidious=args.invidious,
+    bridge = server.Bridge(upstream, args.app, hl=args.hl, gl=args.gl,
                            log_dir=args.logs, quiet=args.quiet, mock=args.mock, account_path=account_path,
                            ytdlp_mode={"siempre": "always", "no": "never"}.get(args.ytdlp, "auto"),
                            cookies_file=args.cookies, cookies_browser=args.browser)

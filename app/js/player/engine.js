@@ -87,7 +87,7 @@
         p.configure({ streaming: { bufferingGoal: 12, rebufferingGoal: 2, bufferBehind: 30,
                                    liveSync: { enabled: false } } });
       }
-      try { p.configure('preferredVideo', [{ codec: S.get('codec') === 'vp9' ? 'vp09' : 'avc1' }]); } catch (e) { /* older shaka */ }
+      try { p.configure('preferredVideo', [{ codec: S.codec() === 'vp9' ? 'vp09' : 'avc1' }]); } catch (e) { /* older shaka */ }
       p.addEventListener('error', function (ev) {
         var d = ev.detail || {};
         VT.log.error('shaka error', d.code, d.message || '', JSON.stringify(d.data || []).slice(0, 300));

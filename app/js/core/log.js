@@ -71,7 +71,6 @@
       for (var i = 0; i < buffer.length; i++) queue.push({ seq: seq++, t: 0, kind: 'early', data: buffer[i] });
       if (env) queue.push({ seq: seq++, t: Date.now() - start, kind: 'env', data: env });
       flush();
-    },
-    lines: function () { return buffer.slice(); }
+    }
   };
 })();

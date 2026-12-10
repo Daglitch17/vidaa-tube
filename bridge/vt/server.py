@@ -25,7 +25,7 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.6.2"
+VERSION = "0.7.0"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -74,13 +74,13 @@ class TTLCache(object):
 class Bridge(object):
     """What the handlers share."""
 
-    def __init__(self, upstream, app_dir, hl="es", gl="MX", invidious="", log_dir=None, quiet=False, mock=False,
+    def __init__(self, upstream, app_dir, hl="es", gl="MX", log_dir=None, quiet=False, mock=False,
                  account_path=None, ytdlp_mode="auto", cookies_file="", cookies_browser=""):
         self.upstream = upstream
         self.app_dir = os.path.abspath(app_dir)
         self.quiet = quiet
         self.mock = mock
-        self.yt = innertube.InnerTube(upstream, hl=hl, gl=gl, invidious=invidious, log=self.log)
+        self.yt = innertube.InnerTube(upstream, hl=hl, gl=gl, log=self.log)
         self.account = Account(upstream, account_path, log=self.log)
         if not mock:  # demo mode has no internet for yt-dlp
             self.yt.ytdlp = ytdlp.YtDlp(upstream, cookies_file=cookies_file, cookies_browser=cookies_browser,
@@ -242,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"name": "VidaaTube", "bridge": True, "version": VERSION, "mock": b.mock,
                                "https": isinstance(self.connection, ssl.SSLSocket),
                                "lan": b.lan_url, "hl": yt.hl, "gl": yt.gl, "uptime": int(time.time() - b.started),
-                               "adsBlocked": yt.stats.as_dict(), "invidious": yt.invidious,
+                               "adsBlocked": yt.stats.as_dict(),
                                "ytdlp": yt.ytdlp.describe() if yt.ytdlp else {"available": False}})
         if path == "/api/search":
             q, cont = _first(query, "q").strip(), _first(query, "cont") or None
@@ -350,12 +350,9 @@ class Handler(BaseHTTPRequestHandler):
         dash_url = None
         if chosen["mode"] == "dash":
             dash_url = "/api/manifest/%s.mpd?maxh=%d&codec=%s" % (vid, maxh, codec)
-        elif chosen["mode"] == "invidious":
-            dash_url = chosen.get("dash")
         progressive = None
         if chosen["muxed"]:
-            progressive = chosen["muxed"]["url"] if chosen["mode"] == "invidious" else \
-                "/vp/%s/%d" % (vid, chosen["muxed"]["itag"])
+            progressive = "/vp/%s/%d" % (vid, chosen["muxed"]["itag"])
         captions = [{"lang": c["lang"], "name": c["name"], "auto": c["auto"],
                      "url": "/api/captions?id=%s&i=%d" % (vid, i)} for i, c in enumerate(reply.get("captions") or [])]
         self.bridge.log("video %s: %s, %s %sp" % (vid, chosen["client"], chosen["mode"], chosen["height"]))
@@ -366,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
             "heights": [f["height"] for f in chosen["video"]], "codec": codec,
             "videoCodec": chosen["video"][0]["codecs"] if chosen["video"] else "",
             "dash": dash_url, "progressive": progressive,
-            "hls": "/api/hls/%s.m3u8" % vid if reply.get("hls") and chosen["mode"] != "invidious" else (reply.get("hls") or None),
+            "hls": "/api/hls/%s.m3u8" % vid if reply.get("hls") else None,
             "captions": captions, "adsBlocked": chosen.get("videoAds", 0),
             "storyboard": reply.get("storyboard") if not reply.get("live") else None,
         })

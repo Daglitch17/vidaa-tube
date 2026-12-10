@@ -1,4 +1,4 @@
-/* VidaaTube — the source in use (bridge or Invidious), and what is kept on the TV: followed channels, history. */
+/* VidaaTube — the bridge in use, and what is kept on the TV: followed channels, history, saved lists. */
 (function () {
   'use strict';
   var VT = window.VT;
@@ -12,50 +12,36 @@
     status: null,
     error: null,
 
-    /* Chooses the source. URL parameters (?bridge=… or ?invidious=…) are kept as settings, so a launcher entry or
-       a bookmark can carry them. */
+    /* Finds the bridge. A ?bridge=… in the address is kept as the setting, so a launcher entry or a bookmark can
+       carry it; with none, the bridge is the address the app was opened from. */
     init: function () {
       var params = u.query();
-      if (params.bridge != null) { S.set('backend', 'bridge'); S.set('bridgeUrl', params.bridge); }
-      if (params.invidious) { S.set('backend', 'invidious'); S.set('invidiousUrl', params.invidious); }
-      var mode = S.get('backend');
-      var tries = [];
-      if (mode === 'invidious') tries.push(['invidious', S.get('invidiousUrl')]);
-      else if (mode === 'bridge') tries.push(['bridge', S.get('bridgeUrl')]);
-      else {
-        tries.push(['bridge', S.get('bridgeUrl')]);
-        if (S.get('invidiousUrl')) tries.push(['invidious', S.get('invidiousUrl')]);
-      }
+      if (params.bridge != null) S.set('bridgeUrl', params.bridge);
+      var base = S.get('bridgeUrl') || '';
       api.backend = null;
       api.error = null;
-      function next(i) {
-        if (i >= tries.length) {
-          api.error = api.error || 'No encontré el puente ni una instancia de Invidious.';
-          return Promise.resolve(null);
-        }
-        var kind = tries[i][0], base = tries[i][1] || '';
-        if (kind === 'invidious' && !base) return next(i + 1);
-        if (kind === 'bridge' && !base && window.location.protocol === 'file:') return next(i + 1);
-        if (kind === 'bridge' && window.location.protocol === 'https:' && /^http:/i.test(base)) {
-          // a copy hosted on the web (https) cannot ask a bridge on http: the TV blocks it. The app is opened
-          // from the bridge's own address instead (api.bridgeToOpen, offered on the home screen).
-          api.bridgeToOpen = base;
-          api.error = 'Esta copia de VidaaTube está en internet (https) y la TV no la deja hablar con el puente (http)';
-          return next(i + 1);
-        }
-        if (kind === 'bridge' && !base && api.hosted()) return next(i + 1);
-        var backend = kind === 'bridge' ? new VT.BridgeBackend(base) : new VT.InvidiousBackend(base);
-        return backend.status().then(function (status) {
-          api.backend = backend;
-          api.status = status || {};
-          VT.log.info('fuente:', kind, base || window.location.origin, JSON.stringify(status));
-          return api.refreshAccount().then(function () { return backend; });
-        }, function (err) {
-          api.error = (kind === 'bridge' ? 'Puente' : 'Invidious') + ' (' + (base || window.location.origin) + '): ' + err.message;
-          return next(i + 1);
-        });
+      api.bridgeToOpen = '';
+      if (!base && (window.location.protocol === 'file:' || api.hosted())) {
+        api.error = 'Falta la dirección del puente';
+        return Promise.resolve(null);
       }
-      return next(0);
+      if (window.location.protocol === 'https:' && /^http:/i.test(base)) {
+        // a copy on the web (https) cannot ask a bridge on http: the TV blocks it. The home screen offers to open the
+        // app from the bridge's own address instead (api.bridgeToOpen)
+        api.bridgeToOpen = base;
+        api.error = 'Esta copia de VidaaTube está en internet (https) y la TV no la deja hablar con un puente sin https';
+        return Promise.resolve(null);
+      }
+      var backend = new VT.BridgeBackend(base);
+      return backend.status().then(function (status) {
+        api.backend = backend;
+        api.status = status || {};
+        VT.log.info('puente:', base || window.location.origin, JSON.stringify(status));
+        return api.refreshAccount().then(function () { return backend; });
+      }, function (err) {
+        api.error = 'Puente (' + (base || window.location.origin) + '): ' + err.message;
+        return null;
+      });
     },
 
     ready: function () { return !!api.backend; },
@@ -63,9 +49,9 @@
     /* a copy served from the web (GitHub Pages), not by the bridge */
     hosted: function () { return /\.github\.io$/i.test(window.location.hostname); },
 
-    /* your YouTube account: only through the bridge, which keeps the token on the computer */
+    /* your YouTube account: the bridge keeps its token */
     account: { signedIn: false, name: '' },
-    canAccount: function () { return !!(api.backend && api.backend.accountStart); },
+    canAccount: function () { return !!api.backend; },
     signedIn: function () { return api.canAccount() && api.account.signedIn; },
     refreshAccount: function () {
       if (!api.canAccount()) { api.account = { signedIn: false, name: '' }; return Promise.resolve(api.account); }
@@ -112,9 +98,9 @@
     segments: function (id, cats) { return api._call('segments', [id, cats]); },
     viewed: function (uuid) { return api._call('viewed', [uuid]); },
 
-    /* Shorts out of lists when the setting says so (search results that are only Shorts stay) */
+    /* Shorts out of lists (search results that are only Shorts stay) */
     _filter: function (page) {
-      if (S.get('hideShorts') && page && page.items) {
+      if (page && page.items) {
         var kept = page.items.filter(function (it) { return !it.short; });
         if (kept.length) page.items = kept;
       }
@@ -176,11 +162,6 @@
         map = {};
         list.slice(0, 250).forEach(function (e) { map[e.id] = e; });
       }
-      u.store.set(HISTORY, map);
-    },
-    forget: function (id) {
-      var map = u.store.get(HISTORY, {});
-      delete map[id];
       u.store.set(HISTORY, map);
     },
     clearHistory: function () { u.store.set(HISTORY, {}); events.emit('history'); },

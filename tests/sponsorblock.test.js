@@ -80,9 +80,11 @@ p.sb.setSegments(SEGMENTS);
 p.t = 35.5; p.sb.update();
 assert.strictEqual(p.buttons.indexOf('selfpromo'), -1);
 
-// undo: back to the start, and left alone
+// undo: back to the start, and left alone ("Saltar todo" mode: the sponsor is always skipped)
 var q = player(7);
-VT.settings.setBehaviour('sponsor', 'skip');
+VT.settings.set('sbMode', 'auto');
+assert.strictEqual(VT.settings.behaviour('sponsor'), 'skip');
+assert.strictEqual(VT.settings.behaviour('filler'), 'seekbar-only');
 q.sb.setSegments(SEGMENTS);
 q.t = 8.2; q.sb.update();
 assert.strictEqual(q.t, 14);
@@ -90,14 +92,9 @@ assert.ok(q.sb.undo());
 assert.strictEqual(q.t, 8);
 q.sb.update(); q.t = 8.5; q.sb.update();
 assert.strictEqual(q.t, 8.5);                 // not skipped again
-VT.settings.setBehaviour('sponsor', 'skip-once');
-
-// minimum duration
-VT.settings.set('sbMinDuration', 10);
-var r = player(0);
-r.sb.setSegments(SEGMENTS);
-assert.strictEqual(JSON.stringify(r.sb.segments.map(function (s) { return s.category; })), '["poi_highlight"]');
-VT.settings.set('sbMinDuration', 0);
+VT.settings.set('sbMode', 'button');
+assert.strictEqual(VT.settings.behaviour('sponsor'), 'manual-skip');
+VT.settings.set('sbMode', 'recommended');
 
 // switched off
 VT.settings.set('sbEnabled', false);

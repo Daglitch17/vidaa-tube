@@ -30,7 +30,7 @@
     holder.appendChild(grid.el);
     function take(p) {
       cont = p.cont;
-      grid.append(p.items.filter(function (v) { return !v.short || !VT.settings.get('hideShorts'); }));
+      grid.append(p.items.filter(function (v) { return !v.short; }));
     }
     function more() {
       if (!cont || loading || !alive()) return;
@@ -87,7 +87,7 @@
       VT.api.feed(follows.map(function (c) { return c.id; })).then(function (items) {
         if (!alive) return;
         u.remove(status);
-        grid.append(items.filter(function (v) { return !v.short || !VT.settings.get('hideShorts'); }));
+        grid.append(items.filter(function (v) { return !v.short; }));
         if (!VT.nav.pointer && VT.nav.current() && f.side.contains(VT.nav.current())) f.focusStart();
       }, function (err) {
         if (!alive) return;

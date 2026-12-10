@@ -247,7 +247,7 @@
   var TEXT = { rewind: '10', forward: '10' };
   u.icon = function (name, cls) {
     var extra = TEXT[name] ? '<text x="12" y="16.2" text-anchor="middle" font-size="6.5" font-weight="700" ' +
-      'font-family="Arial,sans-serif">' + TEXT[name] + '</text>' : '';
+      'font-family="VT Roboto,Roboto,Arial,sans-serif">' + TEXT[name] + '</text>' : '';
     return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24"><path d="' + (ICONS[name] || '') + '"/>' + extra + '</svg>';
   };
 })();

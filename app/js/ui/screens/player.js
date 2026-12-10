@@ -260,19 +260,22 @@
 
     function drawStats() {
       var s = engine.stats();
-      stats.textContent = [
-        'video      ' + id,
-        'cliente    ' + (meta ? meta.client : '-') + ' (' + VT.api.kind() + ')',
-        'modo       ' + s.mode + (meta && meta.codec ? ' · pedido ' + meta.codec : ''),
-        'tamaño     ' + s.size + (meta && meta.heights && meta.heights.length ? ' · opciones ' + meta.heights.join('/') : ''),
-        'códecs     ' + (s.codecs || (meta && meta.videoCodec) || '-'),
-        'red        ' + (s.bandwidth || '-'),
-        'búfer      ' + s.buffer,
-        'perdidos   ' + (s.dropped || '-'),
-        'anuncios   ' + (meta ? meta.adsBlocked : 0) + ' bloqueados en este video',
-        'sponsor    ' + sb.segments.length + ' segmentos',
-        'velocidad  ' + engine.rate() + 'x'
-      ].join('\n');
+      var lines = [
+        ['video', id],
+        ['cliente', meta ? meta.client : '-'],
+        ['modo', s.mode + (meta && meta.codec ? ' · pedido ' + meta.codec : '')],
+        ['tamaño', s.size + (meta && meta.heights && meta.heights.length ? ' · opciones ' + meta.heights.join('/') : '')],
+        ['códecs', s.codecs || (meta && meta.videoCodec) || '-'],
+        ['red', s.bandwidth || '-'],
+        ['búfer', s.buffer],
+        ['perdidos', s.dropped || '-'],
+        ['anuncios', (meta ? meta.adsBlocked : 0) + ' bloqueados en este video'],
+        ['sponsor', sb.segments.length + ' segmentos'],
+        ['velocidad', engine.rate() + 'x']
+      ];
+      stats.innerHTML = lines.map(function (l) {
+        return '<div><b>' + l[0] + '</b>' + u.esc(String(l[1])) + '</div>';
+      }).join('');
     }
 
     // ---- the preview of where a seek goes (YouTube's storyboard pictures) -----------------------------------
@@ -465,7 +468,7 @@
 
     // ---- your YouTube history: the start, then the parts watched, as YouTube's own players report them ------------
     function reporting() {
-      return VT.api.signedIn() && S.get('ytHistory') && meta && !meta.live && !failed;
+      return VT.api.signedIn() && meta && !meta.live && !failed;
     }
     function sendWatch(upTo) {
       if (!report.started || !reporting()) return;
@@ -737,7 +740,7 @@
 
     function start(fresh, at) {
       spinner.className = 'spinner p-spinner on';
-      VT.api.video(id, { maxHeight: S.get('maxHeight'), codec: S.get('codec'), fresh: fresh }).then(function (m) {
+      VT.api.video(id, { maxHeight: S.get('maxHeight'), codec: S.codec(), fresh: fresh }).then(function (m) {
         if (!alive) return;
         meta = m;
         story = m.storyboard && m.storyboard.sheets && m.storyboard.sheets.length ? m.storyboard : null;
@@ -746,7 +749,7 @@
         var startAt = at || params.t || 0;
         var seen = VT.lib.progress(id);
         var resumed = false;
-        if (!at && !params.t && S.get('resume') && seen && seen.t > 10 && m.duration && seen.t < m.duration - 20) {
+        if (!at && !params.t && seen && seen.t > 10 && m.duration && seen.t < m.duration - 20) {
           startAt = seen.t;
           resumed = true;
         }
@@ -798,14 +801,12 @@
         drawMarks();
       }, function (err) { VT.log.warn('relacionados:', err.message); next = { related: [], chapters: [] }; });
       if (S.get('sbEnabled') && !item.live) loadSegments();
-      if (S.get('ryd')) {
-        VT.api.votes(id).then(function (v) {
-          if (!alive || !v) return;
-          votes = { likes: v.likes || 0, dislikes: v.dislikes || 0 };
-          if (state && state.rating === 'like' && !votes.likes) votes.likes = 1;
-          drawLikes();
-        }, function (err) { VT.log.warn('return youtube dislike:', err.message); });
-      }
+      VT.api.votes(id).then(function (v) {                     // Return YouTube Dislike's counts
+        if (!alive || !v) return;
+        votes = { likes: v.likes || 0, dislikes: v.dislikes || 0 };
+        if (state && state.rating === 'like' && !votes.likes) votes.likes = 1;
+        drawLikes();
+      }, function (err) { VT.log.warn('return youtube dislike:', err.message); });
       if (VT.api.signedIn()) {
         VT.api.state(id).then(function (st) { if (alive) { state = st; drawLikes(); } },
           function (err) { VT.log.warn('estado del video:', err.message); });

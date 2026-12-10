@@ -143,34 +143,43 @@ with sync_playwright() as p:
     ev(page, "VT.app.back()")
     page.wait_for_timeout(600)
 
-    # -- appearance --------------------------------------------------------------------------------------
-    ev(page, "VT.settings.set('theme', 'light'); VT.settings.set('barColor', 'gradient'); VT.settings.set('accent', 'purple');"
-             "VT.settings.set('cardSize', 'medium'); VT.app.go('home')")
+    # -- appearance and the simple settings ---------------------------------------------------------------------
+    ev(page, "VT.settings.set('theme', 'light'); VT.settings.set('accent', 'purple'); VT.app.go('home')")
     page.wait_for_timeout(2500)
     check(ev(page, "document.documentElement.className").find("t-light") >= 0, "tema claro")
     check(ev(page, "getComputedStyle(document.body).backgroundColor") == "rgb(249, 249, 249)", "fondo claro")
-    check(ev(page, "document.querySelector('.card').getBoundingClientRect().width") < 330, "miniaturas medianas")
     shot(page, "11-home-light")
     ev(page, "VT.app.go('settings')")
     page.wait_for_timeout(500)
-    ev(page, "var r = [].filter.call(document.querySelectorAll('.set-section'), function (s) { return s.textContent === 'Apariencia' })[0];"
-             "window.scrollTo(0, r.getBoundingClientRect().top + window.pageYOffset - 100)")
-    page.wait_for_timeout(400)
-    shot(page, "12-settings-appearance-light")
-    ev(page, "VT.settings.set('theme', 'black'); VT.settings.set('focusStyle', 'accent'); VT.settings.set('corners', 'square')")
+    sections = ev(page, "[].map.call(document.querySelectorAll('.set-section'), function (s) { return s.textContent })")
+    check(sections == ["Cuenta de YouTube", "Puente", "Reproducción", "SponsorBlock", "Apariencia", "Instalar en la TV", "Más"],
+          "Ajustes, en pocas secciones: %s" % sections)
+    rows = ev(page, "document.querySelectorAll('.set-row').length")
+    check(rows <= 22, "y pocas opciones (%d)" % rows)
+    shot(page, "12-settings-light")
+    # SponsorBlock: one choice instead of one per category
+    ev(page, "[].filter.call(document.querySelectorAll('.set-row'), function (r) { return r.textContent.indexOf('Saltar patrocinios') === 0 })[0].vtCycle(1)")
+    check(ev(page, "VT.settings.get('sbMode') === 'auto' && VT.settings.behaviour('selfpromo') === 'skip'"),
+          "«Saltar todo solo» salta también la autopromoción")
+    ev(page, "VT.settings.set('sbMode', 'recommended')")
+    # the fonts come with the app: every text in Roboto
+    fonts = ev(page, "document.fonts ? document.fonts.check('500 24px \"VT Roboto\"') : true")
+    check(fonts, "la fuente de la app está cargada")
+    check(ev(page, "getComputedStyle(document.querySelector('.set-row .val')).fontFamily").startswith('"VT Roboto"'),
+          "los textos usan la fuente de la app")
+    ev(page, "VT.settings.set('theme', 'black')")
     ev(page, "VT.nav.focus([].filter.call(document.querySelectorAll('.set-row'), function (r) { return r.textContent.indexOf('Tema') === 0 })[0])")
     page.wait_for_timeout(400)
-    shot(page, "13-settings-black-accent")
-    ev(page, "VT.settings.set('theme', 'dark'); VT.settings.set('focusStyle', 'white'); VT.settings.set('corners', 'round');"
-             "VT.settings.set('subSize', 'large'); VT.settings.set('subStyle', 'yellow'); VT.settings.set('cardSize', 'large')")
+    shot(page, "13-settings-black")
+    ev(page, "VT.settings.set('theme', 'dark'); VT.settings.set('subSize', 'large')")
     ev(page, "VT.app.open('player', {id: 'mockVid0003'})")
     page.wait_for_timeout(4500)
     ev(page, "document.querySelector('video').currentTime = 2; document.querySelector('.player').classList.add('ui')")
     page.wait_for_timeout(1200)
     ev(page, "VT.nav.focus(document.querySelector('.p-scrub'))")
-    shot(page, "14-player-gradient-subs")
-    check(ev(page, "getComputedStyle(document.querySelector('.bar .played')).backgroundImage").startswith("linear-gradient"),
-          "barra en degradado")
+    shot(page, "14-player-subs")
+    check(ev(page, "document.getElementById('vt-theme').textContent.indexOf('.subs span{font-size:5rem') >= 0"),
+          "subtítulos grandes")
     ev(page, "VT.app.back()")
     page.wait_for_timeout(1500)
 

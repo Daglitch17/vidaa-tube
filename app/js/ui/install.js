@@ -42,12 +42,9 @@
   /* the address the TV's apps will open: this copy of the app, keeping the source it was told to use */
   function base() { return window.location.origin + window.location.pathname.replace(/[^\/]*$/, ''); }
   function appUrl() {
-    // the source goes with the entry: the TV's app view may not share the browser's saved settings
-    var q = u.query(), keep = [], S = VT.settings;
-    var bridge = q.bridge || (S.get('backend') !== 'invidious' ? S.get('bridgeUrl') : '');
-    var invidious = q.invidious || (S.get('backend') === 'invidious' ? S.get('invidiousUrl') : '');
+    // the bridge goes with the entry: the TV's app view may not share the browser's saved settings
+    var keep = [], bridge = u.query().bridge || VT.settings.get('bridgeUrl');
     if (bridge) keep.push('bridge=' + encodeURIComponent(bridge));
-    if (invidious) keep.push('invidious=' + encodeURIComponent(invidious));
     keep.push('launcher=1');
     return base() + '?' + keep.join('&');
   }

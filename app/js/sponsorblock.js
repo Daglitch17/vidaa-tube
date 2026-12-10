@@ -61,13 +61,11 @@
   /* list: [{start, end, category, uuid}] as the source gives them */
   P.setSegments = function (list) {
     this.reset();
-    var min = +S.get('sbMinDuration') || 0;
     var segs = [];
     (list || []).forEach(function (s) {
       var behaviour = S.behaviour(s.category);
       if (behaviour === 'ignore') return;
       var highlight = s.category === 'poi_highlight';
-      if (!highlight && s.end - s.start < min) return;
       segs.push({ start: s.start, end: highlight ? s.start : s.end, category: s.category, uuid: s.uuid,
                   behaviour: behaviour, didAuto: false, unskipped: false });
     });
@@ -138,7 +136,7 @@
   P._setCurrent = function (seg) {
     this.current = seg;
     if (seg) {
-      this.buttonEnd = S.get('sbAutoHideButton') ? Date.now() + BUTTON_MS : 0;
+      this.buttonEnd = Date.now() + BUTTON_MS;
       this._button(seg);
     } else {
       this.buttonEnd = 0;
@@ -174,7 +172,7 @@
         if (seg.end < o.start) break;
         if (o === seg || (o.category !== 'poi_highlight' && contains(seg, o))) {
           o.didAuto = true;
-          if (S.get('sbToast') && !paused) this._toast(o);
+          if (!paused) this._toast(o);
         }
       }
     }
@@ -183,7 +181,7 @@
       this.undoSegment = seg;
       this.undoUntil = now + UNDO_MS;
     }
-    if (!paused && S.get('sbTrackSkips') && seg.uuid) h.onViewed(seg.uuid);
+    if (!paused && seg.uuid) h.onViewed(seg.uuid);
     setTimeout(function () { self.update(); }, 0);
   };
 

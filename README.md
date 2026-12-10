@@ -60,7 +60,7 @@ Al terminar dice **Todo bien** y la dirección de tu puente: `https://mi-vidaatu
 ### 4. Abrir VidaaTube en la TV
 
 1. En el **Navegador** de la TV abre `https://daglitch17.github.io/vidaa-tube/`
-2. En **Ajustes → Fuente de videos → Dirección del puente** escribe `https://mi-vidaatube.duckdns.org:8787`
+2. En **Ajustes → Puente → Dirección del puente** escribe `https://mi-vidaatube.duckdns.org:8787`
 3. En **Ajustes → Instalar en la TV → Instalar en el menú de apps** elige **Instalar**.
 4. Opcional: en **Ajustes → Cuenta de YouTube → Iniciar sesión** aparece un código; escríbelo en
    `youtube.com/activate` desde tu celular para ver tus suscripciones y recomendaciones.
@@ -126,5 +126,5 @@ Con `python bridge/vidaatube.py --mock --port 8790` abierto, los `tests/e2e_*.py
 
 ## Licencia
 
-GPL-3.0. Usa código o ideas de ReVanced, Playtube, Shaka Player (Apache-2.0) y datos de SponsorBlock,
+GPL-3.0. Usa código o ideas de ReVanced, Playtube, Shaka Player (Apache-2.0), la fuente Roboto (SIL OFL) y datos de SponsorBlock,
 Return YouTube Dislike y DeArrow. No está afiliado a Google, YouTube ni Hisense.

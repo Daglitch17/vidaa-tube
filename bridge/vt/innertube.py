@@ -84,12 +84,11 @@ def expiry_of(url):
 
 
 class InnerTube(object):
-    def __init__(self, upstream, hl="es", gl="MX", invidious="", stats=None, log=print,
+    def __init__(self, upstream, hl="es", gl="MX", stats=None, log=print,
                  youtube="https://www.youtube.com", suggest="https://clients1.google.com",
                  sponsor="https://sponsor.ajay.app", dislikes="https://returnyoutubedislikeapi.com"):
         self.net = upstream
         self.hl, self.gl = hl, gl
-        self.invidious = invidious.rstrip("/")
         self.stats = stats or adblock.AdStats()
         self.log = log
         self.youtube, self.suggest_host, self.sponsor, self.dislikes = youtube, suggest, sponsor, dislikes
@@ -471,8 +470,6 @@ class InnerTube(object):
             else:
                 with self._lock:
                     self._visitor_rest_until = now + VISITOR_REST
-        if chosen is None and self.invidious:
-            chosen = self._from_invidious(video_id)
         if chosen is None:
             if state.get("age"):
                 raise YTError("age", state.get("reason") or "Video con restricción de edad")
@@ -533,31 +530,6 @@ class InnerTube(object):
             return text + (" yt-dlp también fue rechazado: abre el puente con --cookies-navegador firefox para que "
                            "use tu sesión de YouTube de Firefox.")
         return text + " yt-dlp también fue rechazado, aun con tu sesión del navegador: vuelve a intentarlo más tarde."
-
-    def _from_invidious(self, video_id):
-        """Playtube's last resort: an Invidious instance, which proxies the video itself (local=true)."""
-        try:
-            reply = self._get("%s/api/v1/videos/%s?local=true" % (self.invidious, urllib.parse.quote(video_id)),
-                              what="invidious")
-            doc = json.loads(reply.text())
-        except (YTError, ValueError) as err:
-            self.log("youtube: Invidious: %s" % err)
-            return None
-        muxed = None
-        for entry in doc.get("formatStreams") or []:
-            url = entry.get("url") or ""
-            if url.startswith("/"):
-                url = self.invidious + url
-            if url:
-                muxed = {"itag": parse._int(entry.get("itag")), "url": url, "height": 360, "clen": 0,
-                         "mime": "video/mp4", "codecs": "avc1.42001E, mp4a.40.2", "muxed": True}
-        reply = {"title": doc.get("title") or "", "description": doc.get("description") or "",
-                 "channel": doc.get("author") or "", "channelId": doc.get("authorId") or "",
-                 "duration": parse._int(doc.get("lengthSeconds")), "live": bool(doc.get("liveNow")),
-                 "hls": doc.get("hlsUrl") or "", "captions": [], "formats": []}
-        return {"reply": reply, "mode": "invidious", "video": [], "audio": None, "muxed": muxed, "height": 360,
-                "client": "Invidious", "ua": WEB_UA, "videoAds": 0,
-                "dash": "%s/api/manifest/dash/id/%s?local=true" % (self.invidious, video_id)}
 
     def stream_format(self, video_id, itag):
         """A format the bridge itself was given (the only addresses /vp/ will fetch)."""

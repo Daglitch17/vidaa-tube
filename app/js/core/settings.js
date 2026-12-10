@@ -1,71 +1,63 @@
-/* VidaaTube — settings, kept on the TV (localStorage). SponsorBlock's categories and default behaviours are
-   ReVanced's (revanced-integrations: youtube/settings/Settings.java, sponsorblock/objects/CategoryBehaviour.java). */
+/* VidaaTube — settings, kept on the TV (localStorage). Only what is worth choosing is a setting; the rest is fixed.
+   SponsorBlock's categories, colours and the recommended behaviours are ReVanced's (revanced-integrations:
+   sponsorblock/objects/CategoryBehaviour.java). */
 (function () {
   'use strict';
   var VT = window.VT;
   var u = VT.u;
   var KEY = 'vt.settings';
 
-  /* ReVanced's behaviours: reVancedKeyValue, and what they do */
-  var BEHAVIOURS = [
-    { id: 'skip', label: 'Saltar siempre' },
-    { id: 'skip-once', label: 'Saltar una vez' },
-    { id: 'manual-skip', label: 'Mostrar botón' },
-    { id: 'seekbar-only', label: 'Solo en la barra' },
-    { id: 'ignore', label: 'Desactivada' }
+  var BEHAVIOURS = ['skip', 'skip-once', 'manual-skip', 'seekbar-only', 'ignore'];
+
+  /* ReVanced's categories, colours and defaults (the "recommended" preset) */
+  var CATEGORIES = [
+    { id: 'sponsor', label: 'Patrocinio', color: '#00D400', def: 'skip-once' },
+    { id: 'selfpromo', label: 'Autopromoción', color: '#FFFF00', def: 'manual-skip' },
+    { id: 'interaction', label: 'Recordatorio de interacción', color: '#CC00FF', def: 'manual-skip' },
+    { id: 'poi_highlight', label: 'Momento destacado', color: '#FF1684', def: 'manual-skip' },
+    { id: 'intro', label: 'Intro / intermedio', color: '#00FFFF', def: 'manual-skip' },
+    { id: 'outro', label: 'Final / créditos', color: '#0202ED', def: 'manual-skip' },
+    { id: 'preview', label: 'Avance / resumen', color: '#008FD6', def: 'ignore' },
+    { id: 'filler', label: 'Relleno', color: '#7300FF', def: 'ignore' },
+    { id: 'music_offtopic', label: 'Música: sin música', color: '#FF9900', def: 'manual-skip' }
   ];
 
-  /* ReVanced's categories, colours and defaults */
-  var CATEGORIES = [
-    { id: 'sponsor', label: 'Patrocinio', desc: 'Promoción pagada o patrocinada', color: '#00D400', def: 'skip-once' },
-    { id: 'selfpromo', label: 'Autopromoción', desc: 'Mercancía, donaciones, colaboraciones sin pago', color: '#FFFF00', def: 'manual-skip' },
-    { id: 'interaction', label: 'Recordatorio de interacción', desc: '"Dale like y suscríbete"', color: '#CC00FF', def: 'manual-skip' },
-    { id: 'poi_highlight', label: 'Momento destacado', desc: 'La parte que todos buscan', color: '#FF1684', def: 'manual-skip' },
-    { id: 'intro', label: 'Intro / intermedio', desc: 'Animaciones y pausas sin contenido', color: '#00FFFF', def: 'manual-skip' },
-    { id: 'outro', label: 'Final / créditos', desc: 'Tarjetas finales y créditos', color: '#0202ED', def: 'manual-skip' },
-    { id: 'preview', label: 'Avance / resumen', desc: 'Lo que viene o lo que ya pasó', color: '#008FD6', def: 'ignore' },
-    { id: 'filler', label: 'Relleno', desc: 'Tangentes y bromas que no aportan', color: '#7300FF', def: 'ignore' },
-    { id: 'music_offtopic', label: 'Música: sin música', desc: 'Partes sin música en videos musicales', color: '#FF9900', def: 'manual-skip' }
-  ];
+  /* what SponsorBlock does with each category, by the mode chosen in Ajustes */
+  function presetBehaviour(mode, c) {
+    if (mode === 'auto') {
+      if (c.id === 'poi_highlight') return 'manual-skip';
+      return c.id === 'preview' || c.id === 'filler' ? 'seekbar-only' : 'skip';
+    }
+    if (mode === 'button') return c.id === 'preview' || c.id === 'filler' ? 'seekbar-only' : 'manual-skip';
+    return c.def;
+  }
 
   var DEFAULTS = {
-    backend: 'auto',              // auto | bridge | invidious
     bridgeUrl: '',                // '' = the address the app was opened from
-    invidiousUrl: '',
-    maxHeight: 1080,
-    codec: 'avc1',                // avc1 (H.264, every TV) | vp9
+    maxHeight: 1080,              // above 1080 the video is VP9 (YouTube has no H.264 there)
     autoplay: true,
     subtitles: false,
     subtitleLang: 'es',
-    resume: true,
+    subSize: 'normal',            // small | normal | large | xlarge
     homeTopics: ['Música', 'Videojuegos', 'Noticias', 'Deportes', 'Ciencia'],
-    hideShorts: true,
     sbEnabled: true,
-    sbToast: true,                // SB_TOAST_ON_SKIP
-    sbAutoHideButton: true,       // SB_AUTO_HIDE_SKIP_BUTTON
-    sbTrackSkips: true,           // SB_TRACK_SKIP_COUNT
-    sbMinDuration: 0,             // SB_SEGMENT_MIN_DURATION
-    sbCategories: {},
-    ytHistory: true,              // signed in: what you watch goes to your YouTube history
-    speed: 1,                     // the last speed chosen in the player (kept for the next videos)
-    subtitleChoice: '',           // the last subtitles chosen: a language, 'off', or '' (the setting decides)
-    ryd: true,                    // Return YouTube Dislike's counts
+    sbMode: 'recommended',        // recommended | auto | button
     dearrow: 'off',               // off | titles | both (titles and thumbnails)
     theme: 'dark',                // dark | light | black
     accent: 'blue',
-    barColor: 'red',              // a colour, 'gradient' or 'accent'
-    focusStyle: 'white',          // white (YouTube TV) | accent
     uiScale: 100,
-    cardSize: 'large',            // large | medium | small
-    corners: 'round',             // round | square
-    animations: true,
-    subSize: 'normal',            // small | normal | large | xlarge
-    subStyle: 'box'               // box | solid | outline | yellow
+    speed: 1,                     // the last speed chosen in the player (kept for the next videos)
+    subtitleChoice: ''            // the last subtitles chosen: a language, 'off', or '' (the setting decides)
   };
-  CATEGORIES.forEach(function (c) { DEFAULTS.sbCategories[c.id] = c.def; });
 
-  var values = u.assign({}, DEFAULTS, u.store.get(KEY, {}));
-  values.sbCategories = u.assign({}, DEFAULTS.sbCategories, values.sbCategories || {});
+  /* settings saved by earlier versions that are no longer settings are dropped */
+  function load() {
+    var saved = u.store.get(KEY, {}) || {};
+    var out = u.assign({}, DEFAULTS);
+    for (var k in DEFAULTS) if (DEFAULTS.hasOwnProperty(k) && saved.hasOwnProperty(k)) out[k] = saved[k];
+    return out;
+  }
+  var values = load();
   var events = new u.Emitter();
 
   VT.settings = {
@@ -82,19 +74,14 @@
       for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].id === id) return CATEGORIES[i];
       return null;
     },
-    behaviour: function (categoryId) { return values.sbCategories[categoryId] || 'ignore'; },
-    setBehaviour: function (categoryId, behaviour) {
-      var cats = u.assign({}, values.sbCategories);
-      cats[categoryId] = behaviour;
-      VT.settings.set('sbCategories', cats);
+    behaviour: function (categoryId) {
+      var c = VT.settings.category(categoryId);
+      return c ? presetBehaviour(values.sbMode, c) : 'ignore';
     },
-    behaviourLabel: function (id) {
-      for (var i = 0; i < BEHAVIOURS.length; i++) if (BEHAVIOURS[i].id === id) return BEHAVIOURS[i].label;
-      return id;
-    },
+    /* the video codec follows the quality: H.264 works on every TV, VP9 is needed above 1080p */
+    codec: function () { return +values.maxHeight > 1080 ? 'vp9' : 'avc1'; },
     reset: function () {
       values = u.assign({}, DEFAULTS);
-      values.sbCategories = u.assign({}, DEFAULTS.sbCategories);
       u.store.set(KEY, values);
       events.emit('change', '*');
     },
