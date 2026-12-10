@@ -241,7 +241,7 @@
   ];
   ui.sidebar = function (active) {
     var root = el('nav.rail', { 'data-group': true, 'data-group-fixed': true, 'data-zone': 'side' }, [
-      el('div.rail-brand', null, [el('img', { src: 'img/icon.png', alt: '' }), el('span', { text: 'VidaaTube' })])
+      el('div.rail-brand', null, [el('img', { src: 'img/logo.png', alt: '' }), el('span', { text: 'VidaaTube' })])
     ]);
     MENU.forEach(function (m) {
       var item = el('div.rail-item' + (m.id === active ? '.active' : '') + (m.bottom ? '.bottom' : ''), {

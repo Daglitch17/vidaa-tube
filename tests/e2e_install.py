@@ -98,6 +98,21 @@ with sync_playwright() as p:
     page.evaluate("VT.install.tidy()")
     check([a["Id"] for a in apps(page)] == ["netflix", "yt"], "quita la entrada vieja de «YouTube sin anuncios»")
 
+    # the entry gets the current icon by itself (the logo changed in 0.6.2)
+    page.evaluate("""(function () { var d = JSON.parse(localStorage.getItem('__fake_appinfo'));
+      d.AppInfo.forEach(function (a) { if (a.Id === 'vidaatube') { a.IconURL = a.Icon_96 = 'http://x/img/icon.png'; } });
+      localStorage.setItem('__fake_appinfo', JSON.stringify(d)); })()""")
+    page.evaluate("VT.install.run()")
+    page.wait_for_timeout(300)
+    page.evaluate("""(function () { var d = JSON.parse(localStorage.getItem('__fake_appinfo'));
+      d.AppInfo.forEach(function (a) { if (a.Id === 'vidaatube') { a.IconURL = a.Icon_96 = a.Image = a.Thumb = 'http://x/img/icon.png'; } });
+      localStorage.setItem('__fake_appinfo', JSON.stringify(d)); })()""")
+    page.evaluate("VT.install.tidy()")
+    mine = [a for a in apps(page) if a["Id"] == "vidaatube"]
+    check(mine and mine[0]["IconURL"].endswith("/img/icono.png") and mine[0]["Thumb"] == mine[0]["IconURL"],
+          "el ícono del menú se actualiza solo")
+    page.evaluate("VT.install.remove()")
+
     # "no volver a preguntar"
     page.goto(ARGS.url)
     page.evaluate("sessionStorage.clear(); localStorage.removeItem('vt.install.done')")

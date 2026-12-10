@@ -51,7 +51,7 @@
     keep.push('launcher=1');
     return base() + '?' + keep.join('&');
   }
-  function iconUrl() { return base() + 'img/icon.png'; }
+  function iconUrl() { return base() + 'img/icono.png'; }
   var VIDAATUBE = { id: APP_ID, name: APP_NAME, url: appUrl, icon: iconUrl };
 
   // -- the TV's list of apps ---------------------------------------------------------------------------------
@@ -192,17 +192,25 @@
     run: function () { return installApp(VIDAATUBE); },
     remove: function () { return removeApp(VIDAATUBE); },
 
-    /* takes out the entries earlier versions added and that are gone now ("YouTube sin anuncios") */
+    /* keeps the TV's list current: takes out the entries earlier versions added and that are gone now
+       ("YouTube sin anuncios"), and gives VidaaTube's own entry the current icon (only when the entry opens this
+       same copy of the app: one opened from somewhere else for a test does not take it over) */
     tidy: function () {
       if (!canRegistry()) return;
       var reg = readRegistry();
       if (!reg) return;
+      var changed = false, icon = iconUrl();
       var kept = reg.doc.AppInfo.filter(function (a) { return !a || OLD_ENTRIES.indexOf(a.Id) < 0; });
-      if (kept.length === reg.doc.AppInfo.length) return;
-      reg.doc.AppInfo = kept;
-      if (writeRegistry(JSON.stringify(reg.doc))) {
-        refreshLauncher(OLD_ENTRIES[0]);
-        VT.log.info('instalar: quité de la lista de apps lo que ya no existe en VidaaTube');
+      if (kept.length !== reg.doc.AppInfo.length) { reg.doc.AppInfo = kept; changed = true; }
+      var i = indexOf(reg.doc, APP_ID);
+      var mine = i >= 0 ? reg.doc.AppInfo[i] : null;
+      if (mine && String(mine.URL || '').indexOf(base()) === 0 && mine.IconURL !== icon) {
+        mine.IconURL = mine.Icon_96 = mine.Image = mine.Thumb = icon;
+        changed = true;
+      }
+      if (changed && writeRegistry(JSON.stringify(reg.doc))) {
+        refreshLauncher(APP_ID);
+        VT.log.info('instalar: lista de apps al día (ícono y entradas viejas)');
       }
     },
 

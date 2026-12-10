@@ -16,8 +16,7 @@ img { display: block; }
 /* --- splash and spinner ------------------------------------------------------------------------------------ */
 #splash { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: #0f0f0f; z-index: 50; }
 #splash.gone { display: none; }
-#splash .logo { position: absolute; left: 50%; top: 38%; width: 14rem; height: 14rem; margin: -7rem 0 0 -7rem;
-  border-radius: 3.2rem; }
+#splash .logo { position: absolute; left: 50%; top: 38%; width: 16rem; height: 16rem; margin: -8rem 0 0 -8rem; }
 #splash .spinner { top: 62%; }
 .splash-msg { position: absolute; left: 0; right: 0; top: 70%; text-align: center; color: #aaa; font-size: 2.4rem; }
 
@@ -47,7 +46,7 @@ img { display: block; }
   display: none; }
 .rail.open + .rail-scrim { display: block; }
 .rail-brand { height: 6.4rem; padding-left: 3.2rem; margin-bottom: 2.4rem; white-space: nowrap; overflow: hidden; }
-.rail-brand img { width: 5.6rem; height: 5.6rem; border-radius: 1.4rem; display: inline-block; vertical-align: middle; }
+.rail-brand img { width: 5.6rem; height: 5.6rem; display: inline-block; vertical-align: middle; }
 .rail-brand span { display: none; margin-left: 2rem; font-size: 3rem; font-weight: 700; vertical-align: middle; }
 .rail.open .rail-brand span { display: inline-block; }
 .rail-item { position: relative; height: 6.4rem; width: 6.4rem; margin: .8rem 2.8rem; border-radius: 3.2rem;
