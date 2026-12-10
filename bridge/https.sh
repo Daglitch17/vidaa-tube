@@ -54,7 +54,8 @@ fi
 echo "== 4/6  El certificado de Let's Encrypt para $NAME (tarda unos 2 minutos)"
 export DuckDNS_Token="$TOKEN"
 set +e
-"$ACME" --issue --dns dns_duckdns -d "$NAME" --server letsencrypt --dnssleep 90
+# RSA, not the default ECDSA: its chain is the shortest one to ISRG Root X1, the root that even old TV browsers trust
+"$ACME" --issue --dns dns_duckdns -d "$NAME" --server letsencrypt --dnssleep 90 --keylength 2048
 RC=$?
 set -e
 # 2 = it already had a valid one
@@ -64,7 +65,9 @@ if [ "$RC" -ne 0 ] && [ "$RC" -ne 2 ]; then
 fi
 mkdir -p "$CERTS"
 chmod 700 "$CERTS"
-"$ACME" --install-cert -d "$NAME" --ecc --key-file "$CERTS/clave.pem" --fullchain-file "$CERTS/certificado.pem"
+# an ECDSA one from an earlier run would put itself back here when renewed: out of the renewal list
+"$ACME" --remove -d "$NAME" --ecc >/dev/null 2>&1 || true
+"$ACME" --install-cert -d "$NAME" --key-file "$CERTS/clave.pem" --fullchain-file "$CERTS/certificado.pem"
 chmod 600 "$CERTS/clave.pem"
 
 echo "== 5/6  El puente, ahora con https"
