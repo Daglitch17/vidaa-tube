@@ -2,14 +2,8 @@
 
 YouTube para TVs y proyectores **VIDAA**, sin anuncios y con **SponsorBlock**.
 
-La app se abre desde GitHub y una **Raspberry Pi** en tu casa (el "puente") le pide los videos a YouTube.
+La app se abre desde GitHub y una **Raspberry Pi** le pide los videos a YouTube.
 Lo preparas una vez; después solo prendes la Raspberry y abres VidaaTube desde el menú de la TV.
-
-## Qué necesitas
-
-- Una TV o proyector con VIDAA.
-- Una Raspberry Pi 3 o más nueva, con una microSD de 8 GB o más y, de preferencia, cable de red al módem.
-- Una cuenta gratis en [duckdns.org](https://www.duckdns.org) (entras con Google o GitHub).
 
 ## Instalación (una sola vez)
 
@@ -96,15 +90,6 @@ Si la abres antes de que la Raspberry termine de prender, espera: la app se cone
 - Listas de reproducción, transmisiones en vivo, subtítulos, velocidad y calidad.
 - "No me gusta" (Return YouTube Dislike) y títulos más claros (DeArrow).
 - Temas oscuro, claro o negro, y colores y tamaños a tu gusto.
-
-## Si algo falla
-
-- **La TV no abre la dirección del puente:** en la TV, en **Configuración → Red**, pon el DNS manual `1.1.1.1`.
-  Algunos módems bloquean los nombres que apuntan a tu casa.
-- **"Confirma que no eres un bot":** es un bloqueo temporal de YouTube a tu conexión; suele quitarse solo en unas horas.
-- **Ver qué está haciendo el puente** (en la Raspberry): `journalctl -u vidaatube -f`
-- **Actualizar** (en la Raspberry): `cd ~/vidaa-tube && git pull && sudo systemctl restart vidaatube`
-- **Cambiaste la dirección del puente:** vuelve a instalar desde **Ajustes → Instalar en la TV**.
 
 ## En una computadora en lugar de la Raspberry
 
