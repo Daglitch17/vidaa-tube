@@ -25,8 +25,7 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.6.0"
-GITHUB_COPY = "https://daglitch17.github.io/vidaa-tube/"   # /github on the bridge sends the TV there
+VERSION = "0.6.1"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -95,7 +94,6 @@ class Bridge(object):
         self.feed_pool = ThreadPoolExecutor(max_workers=2)
         self.started = time.time()
         self.lan_url = ""
-        self.github_copy = ""                    # '' = GITHUB_COPY
         self.log_file = None
         if log_dir:
             os.makedirs(log_dir, exist_ok=True)
@@ -222,8 +220,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.hls_proxy(path, query)
             if path.startswith("/api/"):
                 return self.api(path, query)
-            if path in ("/github", "/github/"):
-                return self.to_github()
             return self.static(path)
         except YTError as err:
             self.bridge.log("%s -> %s: %s" % (path, err.kind, err.message))
@@ -236,17 +232,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error("bad", "error interno del puente: %s" % err, 500)
             except Exception:
                 pass
-
-    def to_github(self):
-        """https://<bridge>/github: the copy of the app on GitHub, already set to use this bridge (short to type)."""
-        scheme = "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
-        host = self.headers.get("Host") or "%s:%d" % (lan_ip(), self.server.server_address[1])
-        target = (self.bridge.github_copy or GITHUB_COPY) + "?bridge=" + urllib.parse.quote("%s://%s" % (scheme, host), safe=":/")
-        self.send_response(302)
-        self._cors()
-        self.send_header("Location", target)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
 
     # -- API -----------------------------------------------------------------------------------------------------
 

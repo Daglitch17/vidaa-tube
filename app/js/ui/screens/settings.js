@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.6.0';
+  var VERSION = '0.6.1';
 
   S.on('change', function (key, value) {
     if (key === 'homeTopicsText') {
@@ -22,42 +22,6 @@
     sc.page.appendChild(list);
     var root = sc.root;
     var rows = [];
-
-    function youtubeTvDialog() {
-      var h = null;
-      var steps = el('ol.yttv-steps', null, [
-        el('li', { text: 'Una sola vez, en la TV: abre el Navegador, escribe hisense://debug, elige debug_on y apaga y ' +
-          'prende la TV. Si no aparece ese menú, tu TV no tiene el modo de depuración y este camino no funciona.' }),
-        el('li', { text: 'En tu celular Android (Termux) o tu computadora, en la misma red: python bridge/inyector.py. ' +
-          'Busca la TV solo y se queda esperando.' }),
-        el('li', { text: 'Abre «YouTube sin anuncios» en el menú de apps. Se recarga una vez y aparece «VidaaTube: YouTube ' +
-          'sin anuncios». Con eso ya puedes cerrar el inyector.' })
-      ]);
-      var text = el('p', { text: 'Es la app oficial de YouTube para TV, con tu cuenta y sin el bloqueo de bots. Sin el ' +
-        'inyector se ve con anuncios.' });
-      var buttons = el('div');
-      var box = el('div.dialog.wide', null, [el('h2', { text: 'YouTube sin anuncios' }), text, steps, buttons]);
-      function finish(msg) {
-        u.empty(buttons);
-        text.textContent = msg;
-        var ok = VT.ui.button('Entendido', function () { h.close(); redraw(); }, true);
-        buttons.appendChild(ok);
-        VT.nav.focus(ok);
-      }
-      if (VT.install.available()) {
-        buttons.appendChild(VT.ui.button('Instalar', function () {
-          u.empty(buttons);
-          text.textContent = 'Instalando…';
-          VT.install.youtubeTv.run().then(function (r) { finish(r.text); });
-        }, true));
-      } else {
-        text.textContent += ' Esta página no puede instalar apps en la TV: abre ' + VT.install.youtubeTv.url() +
-          ' en el navegador de la TV y guárdala en favoritos.';
-      }
-      buttons.appendChild(VT.ui.button('Cerrar', function () { h.close(); }));
-      h = VT.ui.overlay(box);
-      return h;
-    }
 
     function section(text) { list.appendChild(el('div.set-section', { text: text })); }
 
@@ -121,9 +85,9 @@
     function account() {
       section('Cuenta de YouTube');
       if (!VT.api.canAccount()) {
-        row('Iniciar sesión', 'Necesita el puente: tu cuenta se guarda en tu computadora, no en la TV', function () {
+        row('Iniciar sesión', 'Necesita el puente: tu cuenta se guarda en el puente, no en la TV', function () {
           return 'No disponible';
-        }, function () { VT.ui.toast('Abre la app desde el puente para iniciar sesión'); });
+        }, function () { VT.ui.toast('Primero escribe la dirección de tu puente en Fuente de videos'); });
         return;
       }
       if (!VT.api.signedIn()) {
@@ -134,7 +98,7 @@
         r.vtId = 'acct';
         return;
       }
-      var who = row('Cuenta', 'Sesión guardada en el puente de tu computadora', function () {
+      var who = row('Cuenta', 'Sesión guardada en el puente', function () {
         return VT.api.account.name || 'Conectada';
       }, function () {});
       who.vtId = 'acct';
@@ -174,7 +138,7 @@
       account();
       section('Fuente de videos');
       choice('Fuente', 'De dónde saca los videos la app', 'backend',
-        [['auto', 'Automática'], ['bridge', 'Puente en tu computadora'], ['invidious', 'Instancia de Invidious']], needsReconnect);
+        [['auto', 'Automática'], ['bridge', 'Tu puente (Raspberry o computadora)'], ['invidious', 'Instancia de Invidious']], needsReconnect);
       text('Dirección del puente', 'Vacío: la misma dirección desde la que abriste la app', 'bridgeUrl',
         'Por ejemplo http://192.168.1.50:8787', needsReconnect, ['http://', '192.168.', ':8787']);
       text('Instancia de Invidious', 'Para usar la app sin el puente', 'invidiousUrl',
@@ -193,7 +157,7 @@
         }, function () {
           var y = (VT.api.status && VT.api.status.ytdlp) || {};
           VT.ui.toast(y.available ? 'Listo: el puente lo usará si YouTube lo rechaza'
-            : 'En tu computadora: <b>sudo pacman -S yt-dlp yt-dlp-ejs deno</b> y vuelve a abrir el puente', 6000);
+            : 'Instala yt-dlp y deno donde corre el puente (mira el README) y vuelve a abrirlo', 6000);
         });
       }
       row('Reconectar', 'Vuelve a buscar la fuente con estos ajustes', null, function () { VT.app.restart(); });
@@ -258,7 +222,7 @@
         if (!VT.device.isVidaa) { VT.ui.toast('Abre VidaaTube en el navegador de tu TV VIDAA para instalarla', 5000); return; }
         VT.ui.toast(VT.device.trusted === 'added'
           ? 'Cierra el navegador y vuelve a abrir VidaaTube: la TV deja instalar desde esta dirección después de confiar en ella'
-          : 'Esta TV no deja instalar apps desde la página. Usa el instalador de la computadora (bridge/instalar.py) o guarda la página en favoritos', 8000);
+          : 'Esta TV no deja instalar apps desde la página: guárdala en los favoritos del navegador', 8000);
       });
       if (VT.device.isVidaa && VT.install.installed() === true) {
         row('Quitar del menú de apps', null, null, function () {
@@ -278,23 +242,6 @@
           });
         });
       }
-
-      section('YouTube sin anuncios, sin el puente');
-      row('Instalar «YouTube sin anuncios»', 'La app oficial de YouTube para TV en tu menú; el inyector de tu celular o ' +
-          'computadora le quita los anuncios al abrirla', function () {
-        var inst = VT.device.isVidaa ? VT.install.youtubeTv.installed() : null;
-        if (inst === true) return 'Instalada';
-        if (VT.install.available()) return 'Disponible';
-        return VT.device.isVidaa ? 'No disponible aquí' : 'Solo en una TV VIDAA';
-      }, function () { youtubeTvDialog(); });
-      if (VT.device.isVidaa && VT.install.youtubeTv.installed() === true) {
-        row('Quitar «YouTube sin anuncios»', null, null, function () {
-          VT.ui.toast(VT.install.youtubeTv.remove() ? 'Quitada. Reinicia la TV para que desaparezca el ícono.' : 'La TV no dejó quitarla.', 5000);
-          redraw();
-        });
-      }
-      row('¿Puede esta TV usar VidaaTube sin el puente?', 'Revisa si la TV deja hablar con YouTube directo y qué funciones tiene',
-        null, function () { VT.diag.dialog(); });
 
       section('Datos en esta TV');
       row('Borrar historial', null, function () { return VT.lib.history().length + ' videos'; }, function () {

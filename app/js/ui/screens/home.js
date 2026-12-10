@@ -33,9 +33,8 @@
       actions.push({ label: 'Ajustes', fn: function () { VT.app.go('settings'); } });
       var saved = VT.settings.get('bridgeUrl');
       var text = VT.api.hosted() && !bridge && !saved
-        ? 'Esta copia de VidaaTube está en internet. Para los videos necesita tu puente con https (bridge/https.sh en ' +
-          'la Raspberry): ábrela desde https://TU-SUBDOMINIO.duckdns.org:8787/github, o escribe esa dirección en ' +
-          'Ajustes › Dirección del puente.'
+        ? 'Para los videos, VidaaTube necesita tu puente: en Ajustes › Dirección del puente escribe ' +
+          'https://TU-SUBDOMINIO.duckdns.org:8787 (la Raspberry con bridge/https.sh).'
         : (VT.api.error ? VT.api.error + '. ' : '') +
           'Si acabas de prender el puente (la Raspberry o tu computadora), espera: VidaaTube se conecta sola en cuanto ' +
           'responda.';

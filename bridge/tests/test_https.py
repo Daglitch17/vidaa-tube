@@ -10,7 +10,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,19 +93,6 @@ def test_https_bridge(tmp_path):
         req = urllib.request.Request(base + "/vp/mockVid0007/136", headers={"Range": "bytes=0-99"})
         part = opener.open(req)
         assert part.status == 206 and len(part.read()) == 100
-
-        # /github: the copy on GitHub, set to use this bridge
-        class NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, *a, **k):
-                return None
-        bare = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx),
-                                           NoRedirect())
-        try:
-            bare.open(base + "/github")
-            location = ""
-        except urllib.error.HTTPError as err:
-            location = err.headers["Location"]
-        assert location == "https://daglitch17.github.io/vidaa-tube/?bridge=https://127.0.0.1:%d" % port
 
         # a renewed certificate is used without restarting the bridge
         assert "primero" in peer_org(port)

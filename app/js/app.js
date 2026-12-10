@@ -219,10 +219,11 @@
       else app.go('home');
       if (backend && q.list && /^[A-Za-z0-9_-]{2,64}$/.test(q.list) && !q.v) app.open('playlist', { id: q.list });
       VT.install.offer();   // on a VIDAA TV that allows it: "Instalar VidaaTube en tu TV"
+      try { VT.install.tidy(); } catch (e) { /* never in the way of the app */ }
       if (backend && q.v && /^[A-Za-z0-9_-]{11}$/.test(q.v)) app.open('player', { id: q.v, t: +q.t || 0 });
     });
   }
 
-  VT.log.info('VidaaTube 0.6.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  VT.log.info('VidaaTube 0.6.1', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

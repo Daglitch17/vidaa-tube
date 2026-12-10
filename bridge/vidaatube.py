@@ -41,10 +41,6 @@ def main(argv=None):
     parser.add_argument("--quiet", action="store_true", help="no imprimir registros")
     parser.add_argument("--certificado", default="", help="certificado para https (ver bridge/https.sh)")
     parser.add_argument("--clave", default="", help="la clave privada del certificado")
-    parser.add_argument("--pagina", default="", help="la copia de la app en internet a la que lleva /github "
-                        "(por defecto %s)" % server.GITHUB_COPY)
-    parser.add_argument("--inyectar", nargs="?", const="buscar", default="", metavar="IP_TV",
-                        help="además, quitarle los anuncios a la app oficial de YouTube de la TV (ver bridge/inyector.py)")
     args = parser.parse_args(argv)
 
     if args.mock:
@@ -67,7 +63,6 @@ def main(argv=None):
         print("No pude abrir el puerto %d: %s" % (args.port, err))
         print("¿Ya está corriendo el puente? Prueba con otro puerto: --port 8788")
         return 1
-    bridge.github_copy = args.pagina
     ip = server.lan_ip()
     if httpd.tls:
         names = httpd.tls.names()
@@ -79,7 +74,8 @@ def main(argv=None):
     print("  ---------------------------------------------")
     print("  En el navegador de la TV abre:   %s" % bridge.lan_url)
     if httpd.tls:
-        print("  Desde GitHub, en la TV abre:     %s/github" % bridge.lan_url)
+        print("  En la app de GitHub, Ajustes ›")
+        print("  Dirección del puente:            %s" % bridge.lan_url)
     else:
         print("  En esta computadora:             http://localhost:%d" % args.port)
     print("  Registros de la TV:              %s" % (bridge.log_file or "-"))
@@ -91,12 +87,6 @@ def main(argv=None):
             print("  yt-dlp:                          %s%s%s" % (
                 info["version"], ", JavaScript: " + "/".join(info["js"]) if info["js"] else ", sin Deno ni Node (instala deno)",
                 ", cookies de " + info["cookies"] if info["cookies"] else ""))
-    if args.inyectar:
-        import threading
-        import inyector
-        threading.Thread(target=inyector.main, args=([] if args.inyectar == "buscar" else [args.inyectar],),
-                         daemon=True).start()
-        print("  YouTube para TV sin anuncios:    inyector activo (abre «YouTube sin anuncios» en la TV)")
     print("  Ctrl+C para salir.")
     print("")
     try:

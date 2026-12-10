@@ -1,17 +1,13 @@
-/* VidaaTube — "add VidaaTube to the TV's apps", from the app itself: no DNS installer, no computer to set up.
+/* VidaaTube — "add VidaaTube to the TV's apps", from the app itself: no DNS, no computer to set up.
 
    As stremio-vidaa-tv's install prompt does: VIDAA hands its install functions to a page whose address it trusts
    (device.js asks the TV to trust this one), and the app then offers to add itself to the TV's list of apps. Two
-   ways, as in bridge/installer: writing the entry into the TV's app list (websdk/Appinfo.json, the method of
+   ways: writing the entry into the TV's app list (websdk/Appinfo.json, the method of
    weinzii/vidaa-edge; never without reading it first), else Hisense_installApp (newer firmware may accept it and
    never show the icon). The list as it was before the first change is kept on the TV, to put it back.
 
    The entry opens the address the app was opened from (the bridge's, or a copy hosted on the web), with
-   ?launcher=1: opened from the TV's apps, the app does not offer itself again.
-
-   A second entry, "YouTube sin anuncios", opens YouTube's own TV app (www.youtube.com/tv) in the TV's browser
-   engine, where the injector (bridge/inyector.py, from a phone or a computer) takes its ads out through VIDAA's
-   debugging port, as TizenTube does on Samsung. */
+   ?launcher=1: opened from the TV's apps, the app does not offer itself again. */
 (function () {
   'use strict';
   var VT = window.VT;
@@ -20,9 +16,7 @@
 
   var APP_ID = 'vidaatube';
   var APP_NAME = 'VidaaTube';
-  var YTTV = { id: 'vidaatube-yttv', name: 'YouTube sin anuncios',
-               url: function () { return 'https://www.youtube.com/tv'; },
-               icon: function () { return base() + 'img/icon-tv.png'; } };
+  var OLD_ENTRIES = ['vidaatube-yttv'];  // entries earlier versions added, taken out of the TV's list
   var REGISTRY = 'websdk/Appinfo.json';
   var MODE = 6;
   var NEVER = 'vt.install.never';       // "no volver a preguntar"
@@ -48,9 +42,12 @@
   /* the address the TV's apps will open: this copy of the app, keeping the source it was told to use */
   function base() { return window.location.origin + window.location.pathname.replace(/[^\/]*$/, ''); }
   function appUrl() {
-    var q = u.query(), keep = [];
-    if (q.bridge) keep.push('bridge=' + encodeURIComponent(q.bridge));
-    if (q.invidious) keep.push('invidious=' + encodeURIComponent(q.invidious));
+    // the source goes with the entry: the TV's app view may not share the browser's saved settings
+    var q = u.query(), keep = [], S = VT.settings;
+    var bridge = q.bridge || (S.get('backend') !== 'invidious' ? S.get('bridgeUrl') : '');
+    var invidious = q.invidious || (S.get('backend') === 'invidious' ? S.get('invidiousUrl') : '');
+    if (bridge) keep.push('bridge=' + encodeURIComponent(bridge));
+    if (invidious) keep.push('invidious=' + encodeURIComponent(invidious));
     keep.push('launcher=1');
     return base() + '?' + keep.join('&');
   }
@@ -195,12 +192,18 @@
     run: function () { return installApp(VIDAATUBE); },
     remove: function () { return removeApp(VIDAATUBE); },
 
-    /* "YouTube sin anuncios": YouTube's own TV app, for the injector */
-    youtubeTv: {
-      url: YTTV.url,
-      installed: function () { return isInstalled(YTTV); },
-      run: function () { return installApp(YTTV); },
-      remove: function () { return removeApp(YTTV); }
+    /* takes out the entries earlier versions added and that are gone now ("YouTube sin anuncios") */
+    tidy: function () {
+      if (!canRegistry()) return;
+      var reg = readRegistry();
+      if (!reg) return;
+      var kept = reg.doc.AppInfo.filter(function (a) { return !a || OLD_ENTRIES.indexOf(a.Id) < 0; });
+      if (kept.length === reg.doc.AppInfo.length) return;
+      reg.doc.AppInfo = kept;
+      if (writeRegistry(JSON.stringify(reg.doc))) {
+        refreshLauncher(OLD_ENTRIES[0]);
+        VT.log.info('instalar: quité de la lista de apps lo que ya no existe en VidaaTube');
+      }
     },
 
     /* puts back the TV's list of apps as it was before VidaaTube changed it */

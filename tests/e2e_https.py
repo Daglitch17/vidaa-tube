@@ -89,6 +89,13 @@ try:
         t = page.evaluate("document.querySelector('video') ? document.querySelector('video').currentTime : -1")
         check(t > 1, "el video se reproduce a través del puente en https (%.1f s)" % t)
 
+        # the bridge written in Ajustes (not in the address) goes with the entry installed in the TV's menu
+        page.goto(PAGES + "/app/")
+        page.evaluate("VT.settings.set('backend', 'bridge'); VT.settings.set('bridgeUrl', '%s')" % BRIDGE)
+        entry = page.evaluate("VT.install.url()")
+        check(entry.startswith(PAGES + "/app/?bridge=" + BRIDGE.replace(":", "%3A").replace("/", "%2F")) and "launcher=1" in entry,
+              "la app instalada lleva la dirección del puente (%s)" % entry)
+
         # the TV is on before the Raspberry: the app waits and comes in by itself when the bridge answers
         late_port = free_port()
         late = "https://localhost:%d" % late_port
@@ -118,6 +125,6 @@ finally:
     pages.shutdown()
     shutil.rmtree(WORK, ignore_errors=True)
 
-check("https://localhost:%d/github" % BRIDGE_PORT in out, "el puente muestra su dirección https")
+check("Dirección del puente:            https://localhost:%d" % BRIDGE_PORT in out, "el puente muestra su dirección https")
 print("FALLOS: %s" % failures if failures else "e2e de https: todo bien")
 sys.exit(1 if failures else 0)

@@ -86,5 +86,5 @@ else
   echo "  journalctl -u vidaatube -n 30 --no-pager"
 fi
 echo
-echo "En el navegador de la TV abre:   https://$NAME:$PORT/github"
-echo "(te lleva a la app en GitHub, ya conectada a este puente; ahí instálala en el menú desde Ajustes)"
+echo "En la TV abre https://daglitch17.github.io/vidaa-tube/ y en Ajustes › Dirección del puente escribe:"
+echo "  https://$NAME:$PORT"

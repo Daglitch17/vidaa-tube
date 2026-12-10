@@ -171,8 +171,8 @@
     var human = msg && !TECHNICAL.test(msg) && msg.length < 400;
     switch (err.kind) {
       case 'network':
-        if (!err.status) return 'Sin conexión con el puente. Revisa que siga abierto en tu computadora y que estén en la misma red.';
-        return 'El puente no pudo conectarse con YouTube. Revisa el internet de tu computadora.';
+        if (!err.status) return 'Sin conexión con el puente. Revisa que la Raspberry (o tu computadora) siga prendida y en la misma red.';
+        return 'El puente no pudo conectarse con YouTube. Revisa el internet de tu casa.';
       case 'blocked':
         return human ? msg : 'YouTube está rechazando las peticiones de tu conexión por ahora. Vuelve a intentarlo más tarde.';
       case 'age':
