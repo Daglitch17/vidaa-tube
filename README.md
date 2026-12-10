@@ -91,6 +91,21 @@ Si la abres antes de que la Raspberry termine de prender, espera: la app se cone
 - "No me gusta" (Return YouTube Dislike) y títulos más claros (DeArrow).
 - Temas oscuro, claro o negro, y colores y tamaños a tu gusto.
 
+## Si el puente deja de funcionar
+
+En la Raspberry, `bash ~/vidaa-tube/bridge/revisar.sh` dice qué falla. Para arreglar casi todo, actualiza y vuelve a
+correr el paso 3:
+
+```
+git -C ~/vidaa-tube pull
+```
+```
+~/vidaatube-env/bin/pip install -U "yt-dlp[default]" deno
+```
+```
+bash ~/vidaa-tube/bridge/https.sh mi-vidaatube TU-TOKEN
+```
+
 ## En una computadora en lugar de la Raspberry
 
 ```

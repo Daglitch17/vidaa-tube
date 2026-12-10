@@ -40,9 +40,11 @@ if [ "$REPLY_DD" != "OK" ]; then
   echo "DuckDNS no aceptó el cambio (respondió: ${REPLY_DD:-nada}). Revisa el subdominio y el token en duckdns.org."
   exit 1
 fi
-# if the Raspberry's address changes, the name follows it (every 30 minutes)
+# if the Raspberry's address changes, the name follows it: a minute after it starts, and every 30 minutes
+UPDATE="curl -fsS \"https://www.duckdns.org/update?domains=$SUB&token=$TOKEN&ip=\$(hostname -I | cut -d' ' -f1)\" >/dev/null 2>&1"
 ( crontab -l 2>/dev/null | grep -v '# vidaatube-duckdns' || true
-  echo "*/30 * * * * curl -fsS \"https://www.duckdns.org/update?domains=$SUB&token=$TOKEN&ip=\$(hostname -I | cut -d' ' -f1)\" >/dev/null 2>&1 # vidaatube-duckdns"
+  echo "@reboot sleep 60 && $UPDATE # vidaatube-duckdns"
+  echo "*/30 * * * * $UPDATE # vidaatube-duckdns"
 ) | crontab -
 
 echo "== 3/6  acme.sh (pide y renueva el certificado)"
