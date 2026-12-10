@@ -25,7 +25,7 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -238,6 +238,9 @@ class Handler(BaseHTTPRequestHandler):
     def api(self, path, query):
         b = self.bridge
         yt = b.yt
+        # the TV's language and country (Ajustes › Idioma, País) for everything this request asks YouTube
+        yt.use_locale(_first(query, "hl") or None, _first(query, "gl") or None)
+        loc = yt.locale()
         if path == "/api/status":
             return self._json({"name": "VidaaTube", "bridge": True, "version": VERSION, "mock": b.mock,
                                "https": isinstance(self.connection, ssl.SSLSocket),
@@ -249,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
             if not q and not cont:
                 return self._json({"items": [], "cont": None})
             params = innertube.SEARCH_VIDEOS_ONLY if _first(query, "videos") == "1" else None
-            key = ("search", q, params, cont)
+            key = ("search", q, params, cont, loc)
             page = b.pages.get(key) or b.pages.put(key, yt.search(q, params, cont))
             return self._json(page)
         if path == "/api/suggest":
@@ -259,12 +262,12 @@ class Handler(BaseHTTPRequestHandler):
             cid, tab, cont = _first(query, "id"), _first(query, "tab", "videos"), _first(query, "cont") or None
             if not cid:
                 return self._error("bad", "falta id", 400)
-            key = ("channel", cid, tab, cont)
+            key = ("channel", cid, tab, cont, loc)
             page = b.pages.get(key) or b.pages.put(key, yt.channel(cid, tab, cont))
             return self._json(page)
         if path == "/api/next":
             vid = _first(query, "id")
-            key = ("next", vid)
+            key = ("next", vid, loc)
             page = b.pages.get(key) or b.pages.put(key, yt.next(vid))
             return self._json(page)
         if path == "/api/feed":
@@ -296,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error("bad", "lista no válida", 400)
             if b.account.signed_in():
                 return self._json(b.account.with_token(lambda t: yt.playlist(pid, t, cont)))
-            key = ("playlist", pid, cont)
+            key = ("playlist", pid, cont, loc)
             page = b.pages.get(key) or b.pages.put(key, yt.playlist(pid, None, cont))
             return self._json(page)
         if path == "/api/state":
@@ -347,14 +350,15 @@ class Handler(BaseHTTPRequestHandler):
         maxh, codec = self._stream_args(query)
         chosen = self.bridge.yt.streams(vid, maxh, codec, fresh=_first(query, "fresh") == "1")
         reply = chosen["reply"]
+        loc = "&hl=%s&gl=%s" % self.bridge.yt.locale()      # the addresses below reach this same answer
         dash_url = None
         if chosen["mode"] == "dash":
-            dash_url = "/api/manifest/%s.mpd?maxh=%d&codec=%s" % (vid, maxh, codec)
+            dash_url = "/api/manifest/%s.mpd?maxh=%d&codec=%s%s" % (vid, maxh, codec, loc)
         progressive = None
         if chosen["muxed"]:
             progressive = "/vp/%s/%d" % (vid, chosen["muxed"]["itag"])
         captions = [{"lang": c["lang"], "name": c["name"], "auto": c["auto"],
-                     "url": "/api/captions?id=%s&i=%d" % (vid, i)} for i, c in enumerate(reply.get("captions") or [])]
+                     "url": "/api/captions?id=%s&i=%d%s" % (vid, i, loc)} for i, c in enumerate(reply.get("captions") or [])]
         self.bridge.log("video %s: %s, %s %sp" % (vid, chosen["client"], chosen["mode"], chosen["height"]))
         return self._json({
             "id": vid, "title": reply["title"], "description": reply["description"], "channel": reply["channel"],
@@ -363,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             "heights": [f["height"] for f in chosen["video"]], "codec": codec,
             "videoCodec": chosen["video"][0]["codecs"] if chosen["video"] else "",
             "dash": dash_url, "progressive": progressive,
-            "hls": "/api/hls/%s.m3u8" % vid if reply.get("hls") else None,
+            "hls": "/api/hls/%s.m3u8?%s" % (vid, loc[1:]) if reply.get("hls") else None,
             "captions": captions, "adsBlocked": chosen.get("videoAds", 0),
             "storyboard": reply.get("storyboard") if not reply.get("live") else None,
         })
@@ -378,11 +382,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def captions(self, query):
         vid, index = _first(query, "id"), _int(_first(query, "i"), -1)
-        tracks = []
+        tracks, hl = [], self.bridge.yt.locale()[0]
         for key, entry in list(self.bridge.yt._players.items()):
-            if key[0] == vid:
+            if key[0] == vid and (not tracks or key[3] == hl):           # the answer in this language first
                 tracks = entry[1]["reply"].get("captions") or []
-                break
         if not (0 <= index < len(tracks)):
             return self._error("unavailable", "subtítulos no encontrados", 404)
         return self._send(200, self.bridge.yt.captions(tracks[index]["url"]), "text/vtt; charset=utf-8")

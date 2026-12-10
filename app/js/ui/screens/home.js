@@ -4,6 +4,7 @@
   'use strict';
   var VT = window.VT;
   var u = VT.u;
+  var t = VT.t;
   var el = u.el;
   VT.screens = VT.screens || {};
 
@@ -25,20 +26,20 @@
       var actions = [];
       var bridge = VT.api.bridgeToOpen;
       if (bridge) {
-        actions.push({ label: 'Abrir el puente', fn: function () {
+        actions.push({ label: t('Abrir el puente'), fn: function () {
           window.location.href = bridge.replace(/\/+$/, '') + '/' + (VT.install.launched() ? '?launcher=1' : '');
         } });
       }
-      actions.push({ label: 'Reintentar', fn: function () { VT.app.restart(); } });
-      actions.push({ label: 'Ajustes', fn: function () { VT.app.go('settings'); } });
+      actions.push({ label: t('Reintentar'), fn: function () { VT.app.restart(); } });
+      actions.push({ label: t('Ajustes'), fn: function () { VT.app.go('settings'); } });
       var saved = VT.settings.get('bridgeUrl');
       var text = VT.api.hosted() && !bridge && !saved
-        ? 'Para los videos, VidaaTube necesita tu puente: en Ajustes › Dirección del puente escribe ' +
-          'https://TU-SUBDOMINIO.duckdns.org:8787 (la Raspberry con bridge/https.sh).'
+        ? t('Para los videos, VidaaTube necesita tu puente: en Ajustes › Dirección del puente escribe {url} ' +
+            '(la Raspberry con bridge/https.sh).', { url: 'https://TU-SUBDOMINIO.duckdns.org:8787' })
         : (VT.api.error ? VT.api.error + '. ' : '') +
-          'Si acabas de prender el puente (la Raspberry o tu computadora), espera: VidaaTube se conecta sola en cuanto ' +
-          'responda.';
-      var box = VT.ui.message('No hay una fuente de videos', text, actions);
+          t('Si acabas de prender el puente (la Raspberry o tu computadora), espera: VidaaTube se conecta sola en ' +
+            'cuanto responda.');
+      var box = VT.ui.message(t('No hay una fuente de videos'), text, actions);
       page.appendChild(box);
       waiting = true;
       if (saved || !VT.api.hosted() || bridge) waitForBridge();
@@ -71,7 +72,7 @@
                  duration: h.duration, thumb: 'https://i.ytimg.com/vi/' + h.id + '/mqdefault.jpg' };
       });
       if (!items.length) return;
-      var row = VT.ui.row('Seguir viendo');
+      var row = VT.ui.row(t('Seguir viendo'));
       page.appendChild(row.el);
       row.set(items);
       setTimeout(claimFocus, 0);
@@ -80,7 +81,7 @@
     function feedRow() {
       var follows = VT.lib.follows();
       if (!follows.length) return null;
-      var row = VT.ui.row('De tus canales');
+      var row = VT.ui.row(t('De tus canales'));
       page.appendChild(row.el);
       row.loading();
       return function () {
@@ -88,20 +89,20 @@
           if (!alive) return;
           row.set(items.filter(function (v) { return !v.short; }).slice(0, 24));
           claimFocus();
-        }, function (err) { if (alive) row.message('No se pudieron cargar. ' + u.errorText(err)); });
+        }, function (err) { if (alive) row.message(t('No se pudieron cargar.') + ' ' + u.errorText(err)); });
       };
     }
 
     /* signed in: your subscriptions, then the shelves YouTube's TV app shows you (recommended, live, lists...) */
     function accountRows() {
-      var subs = VT.ui.row('Suscripciones');
+      var subs = VT.ui.row(t('Suscripciones'));
       page.appendChild(subs.el);
       subs.loading();
       var shelves = el('div');
       page.appendChild(shelves);
       var holders = [];
       for (var i = 0; i < 3; i++) {
-        var r = VT.ui.row(i ? '' : 'Recomendados');
+        var r = VT.ui.row(i ? '' : t('Recomendados'));
         r.loading();
         shelves.appendChild(r.el);
         holders.push(r);
@@ -111,16 +112,16 @@
           if (!alive) return;
           subs.set(p.items.slice(0, 24));
           claimFocus();
-        }, function (err) { if (alive) subs.message('No se pudieron cargar. ' + u.errorText(err)); });
+        }, function (err) { if (alive) subs.message(t('No se pudieron cargar.') + ' ' + u.errorText(err)); });
       }, function () {
         return VT.api.accountFeed('FEwhat_to_watch').then(function (p) {
           if (!alive) return;
           u.empty(shelves);
-          var list = (p.shelves && p.shelves.length) ? p.shelves : [{ title: 'Recomendados', items: p.items }];
+          var list = (p.shelves && p.shelves.length) ? p.shelves : [{ title: t('Recomendados'), items: p.items }];
           list.slice(0, 10).forEach(function (sh) {
             var items = sh.items.filter(function (it) { return !it.short; });
             if (!items.length) return;
-            var r = VT.ui.row(sh.title || 'Para ti');
+            var r = VT.ui.row(sh.title || t('Para ti'));
             shelves.appendChild(r.el);
             r.set(items.slice(0, 24));
           });
@@ -128,13 +129,14 @@
           VT.nav.refresh();
         }, function (err) {
           if (!alive) return;
-          holders[0].message('No se pudieron cargar las recomendaciones. ' + u.errorText(err));
+          holders[0].message(t('No se pudieron cargar las recomendaciones.') + ' ' + u.errorText(err));
           holders.slice(1).forEach(function (h) { u.remove(h.el); });
         });
       }];
     }
 
     function topicRow(topic) {
+      topic = t(topic);                         // the default topics in your language (yours stay as you wrote them)
       var row = VT.ui.row(topic);
       page.appendChild(row.el);
       row.loading();
@@ -143,7 +145,7 @@
           if (!alive) return;
           row.set(p.items.filter(function (it) { return it.type === 'video'; }).slice(0, 20));
           claimFocus();
-        }, function (err) { if (alive) row.message('No se pudo cargar. ' + u.errorText(err)); });
+        }, function (err) { if (alive) row.message(t('No se pudo cargar.') + ' ' + u.errorText(err)); });
       };
     }
 
@@ -168,7 +170,7 @@
       var feed = feedRow();
       if (feed) jobs.push(feed);
       if (!VT.api.signedIn()) {
-        (VT.settings.get('homeTopics') || []).forEach(function (t) { if (t) jobs.push(topicRow(t)); });
+        (VT.settings.get('homeTopics') || []).forEach(function (x) { if (x) jobs.push(topicRow(x)); });
       }
       run(jobs, 2).then(function () { if (alive) VT.nav.refresh(); });
     }

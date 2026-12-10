@@ -64,7 +64,7 @@
     }
     if (info.progressive) return this._loadPlain(info.progressive, start, 'progresivo');
     if (info.hls) return this._loadPlain(info.hls, start, 'hls');
-    return Promise.reject({ message: 'Este video no tiene un formato que la TV pueda reproducir.' });
+    return Promise.reject({ message: VT.t('Este video no tiene un formato que la TV pueda reproducir.') });
   };
 
   P._loadShaka = function (url, start) {
@@ -91,7 +91,7 @@
       p.addEventListener('error', function (ev) {
         var d = ev.detail || {};
         VT.log.error('shaka error', d.code, d.message || '', JSON.stringify(d.data || []).slice(0, 300));
-        self.events.emit('error', { message: 'Error de reproducción (' + d.code + ')', code: d.code, fatal: d.severity === 2 });
+        self.events.emit('error', { message: VT.t('Error de reproducción ({code})', { code: d.code }), code: d.code, fatal: d.severity === 2 });
       });
       p.addEventListener('buffering', function (ev) { self.events.emit('buffering', ev.buffering); });
       p.addEventListener('adaptation', function () { self.events.emit('quality'); });
@@ -109,7 +109,7 @@
     var self = this, v = this.video;
     this.mode = label || 'progresivo';
     return new Promise(function (resolve, reject) {
-      var timer = setTimeout(function () { cleanup(); reject({ message: 'El video tardó demasiado en cargar.' }); }, 30000);
+      var timer = setTimeout(function () { cleanup(); reject({ message: VT.t('El video tardó demasiado en cargar.') }); }, 30000);
       function cleanup() {
         clearTimeout(timer);
         v.removeEventListener('loadedmetadata', onMeta);
@@ -123,7 +123,7 @@
       }
       function onError() {
         cleanup();
-        reject({ message: 'La TV no pudo abrir el video (' + (v.error ? v.error.code : '?') + ').' });
+        reject({ message: VT.t('La TV no pudo abrir el video ({code}).', { code: v.error ? v.error.code : '?' }) });
       }
       v.addEventListener('loadedmetadata', onMeta);
       v.addEventListener('error', onError);

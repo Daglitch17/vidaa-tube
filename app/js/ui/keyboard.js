@@ -30,10 +30,10 @@
       root.appendChild(k);
       return k;
     }
-    special('Espacio', 'w3', handlers.space);
-    special('⌫ Borrar', 'w2', handlers.del);
-    special('Limpiar', 'w2', handlers.clear);
-    special(goLabel || 'Buscar', 'w7.go', handlers.go);
+    special(VT.t('Espacio'), 'w3', handlers.space);
+    special('⌫ ' + VT.t('Borrar'), 'w2', handlers.del);
+    special(VT.t('Limpiar'), 'w2', handlers.clear);
+    special(goLabel || VT.t('Buscar'), 'w7.go', handlers.go);
     return root;
   };
 
@@ -52,7 +52,7 @@
         del: function () { text = text.slice(0, -1); draw(); },
         clear: function () { text = ''; draw(); },
         go: function () { done = true; handle.close(); resolve(text.trim()); }
-      }, 'Listo', extras);
+      }, VT.t('Listo'), extras);
       var box = el('div.dialog.wide', null, [el('h2', { text: title }), hint ? el('p', { text: hint }) : null, shown, kbd]);
       handle = VT.ui.overlay(box, {
         side: false,

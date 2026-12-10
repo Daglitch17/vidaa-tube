@@ -106,7 +106,7 @@
       var inRail = cur && u.closest(cur, function (n) { return n.classList && n.classList.contains('rail'); });
       if (item && !inRail) { VT.nav.focus(item); return; }
       if (top.name !== 'home') { app.go('home'); return; }
-      VT.ui.confirm('¿Salir de VidaaTube?', null, 'Salir').then(function (yes) { if (yes) VT.device.exit(); });
+      VT.ui.confirm(VT.t('¿Salir de VidaaTube?'), null, VT.t('Salir')).then(function (yes) { if (yes) VT.device.exit(); });
     },
     restart: function () {
       closeOverlays();
@@ -181,7 +181,7 @@
 
   /* ---- the start ---------------------------------------------------------------------------------------------- */
   function start() {
-    splash('Buscando el puente…');
+    splash(VT.t('Buscando el puente…'));
     VT.api.init().then(function (backend) {
       if (backend && backend.logUrl && backend.logUrl() && !VT.log._remoteOn) {
         VT.log._remoteOn = true;
@@ -200,6 +200,6 @@
     });
   }
 
-  VT.log.info('VidaaTube 0.7.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  VT.log.info('VidaaTube 0.8.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

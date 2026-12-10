@@ -22,14 +22,14 @@
       api.error = null;
       api.bridgeToOpen = '';
       if (!base && (window.location.protocol === 'file:' || api.hosted())) {
-        api.error = 'Falta la dirección del puente';
+        api.error = VT.t('Falta la dirección del puente');
         return Promise.resolve(null);
       }
       if (window.location.protocol === 'https:' && /^http:/i.test(base)) {
         // a copy on the web (https) cannot ask a bridge on http: the TV blocks it. The home screen offers to open the
         // app from the bridge's own address instead (api.bridgeToOpen)
         api.bridgeToOpen = base;
-        api.error = 'Esta copia de VidaaTube está en internet (https) y la TV no la deja hablar con un puente sin https';
+        api.error = VT.t('Esta copia de VidaaTube está en internet (https) y la TV no la deja hablar con un puente sin https');
         return Promise.resolve(null);
       }
       var backend = new VT.BridgeBackend(base);
@@ -39,7 +39,7 @@
         VT.log.info('puente:', base || window.location.origin, JSON.stringify(status));
         return api.refreshAccount().then(function () { return backend; });
       }, function (err) {
-        api.error = 'Puente (' + (base || window.location.origin) + '): ' + err.message;
+        api.error = VT.t('Puente ({url}): {error}', { url: base || window.location.origin, error: u.errorText(err) });
         return null;
       });
     },
@@ -66,7 +66,7 @@
     },
     /* a call that needs the account; "login" errors mean the bridge lost the session */
     _mine: function (name, args) {
-      if (!api.signedIn()) return Promise.reject({ kind: 'login', message: 'Inicia sesión en Ajustes › Cuenta de YouTube' });
+      if (!api.signedIn()) return Promise.reject({ kind: 'login', message: VT.t('Inicia sesión en Ajustes › Cuenta de YouTube.') });
       return api._call(name, args).catch(function (err) {
         if (err && err.kind === 'login') api.setAccount({ signedIn: false, name: '' });
         throw err;
@@ -86,7 +86,7 @@
     mock: function () { return !!(api.status && api.status.mock); },
 
     _call: function (name, args) {
-      if (!api.backend) return Promise.reject({ kind: 'setup', message: api.error || 'Sin fuente de videos' });
+      if (!api.backend) return Promise.reject({ kind: 'setup', message: api.error || VT.t('No hay una fuente de videos.') });
       return api.backend[name].apply(api.backend, args);
     },
     search: function (q, cont, videosOnly) { return api._call('search', [q, cont, videosOnly]).then(api._filter); },

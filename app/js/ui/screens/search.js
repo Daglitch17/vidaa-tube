@@ -29,7 +29,7 @@
 
     function drawQuery() {
       shown.innerHTML = query ? u.esc(query) + '<span class="caret"></span>'
-        : '<span class="ph">Buscar en YouTube</span><span class="caret"></span>';
+        : '<span class="ph">' + u.esc(VT.t('Buscar en YouTube')) + '</span><span class="caret"></span>';
     }
 
     var suggest = u.debounce(function () {
@@ -68,8 +68,8 @@
         if (mine !== token) return;
         loading = false;
         u.empty(status);
-        if (!page.items.length) { status.appendChild(el('div.empty', { text: 'Sin resultados para “' + q + '”.' })); return; }
-        status.appendChild(el('div.row-title', { style: 'padding-top:1.6rem', text: 'Resultados para “' + q + '”' }));
+        if (!page.items.length) { status.appendChild(el('div.empty', { text: VT.t('Sin resultados para “{q}”.', { q: q }) })); return; }
+        status.appendChild(el('div.row-title', { style: 'padding-top:1.6rem', text: VT.t('Resultados para “{q}”', { q: q }) }));
         grid.append(page.items);
         cont = page.cont;
         var first = grid.el.querySelector('[data-f]');
@@ -78,7 +78,7 @@
         if (mine !== token) return;
         loading = false;
         u.empty(status);
-        status.appendChild(el('div.empty', { text: 'No se pudo buscar. ' + u.errorText(err) }));
+        status.appendChild(el('div.empty', { text: VT.t('No se pudo buscar.') + ' ' + u.errorText(err) }));
       });
     }
 

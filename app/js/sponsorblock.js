@@ -194,8 +194,8 @@
       if (!self.toastSegment) return;
       var cat = S.category(self.toastSegment.category);
       self.h.onToast(self.toastCount === 1
-        ? 'Se saltó: <b>' + (cat ? cat.label : self.toastSegment.category) + '</b>'
-        : 'Se saltaron <b>' + self.toastCount + ' segmentos</b>');
+        ? VT.t('Se saltó: <b>{what}</b>', { what: cat ? cat.label : self.toastSegment.category })
+        : VT.t('Se saltaron <b>{n} segmentos</b>', { n: self.toastCount }));
       self.toastCount = 0;
       self.toastSegment = null;
     }, TOAST_GROUP_MS);

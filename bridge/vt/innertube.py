@@ -8,6 +8,7 @@ rest is refused, so the probe reads one byte at 80 % of the file).
 """
 
 import json
+import re
 import threading
 import time
 import urllib.parse
@@ -65,6 +66,10 @@ SB_CATEGORIES = ["sponsor", "selfpromo", "interaction", "intro", "outro", "previ
                  "music_offtopic", "poi_highlight"]
 
 
+LANG_RE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$")    # YouTube's languages: es, es-419, zh-TW, sr-Latn…
+REGION_RE = re.compile(r"^[A-Z]{2}$")                        # its countries: MX, US…
+
+
 class YTError(Exception):
     """kind: network | blocked | age | unavailable | bad | auth (token refused) | login (not signed in)"""
 
@@ -88,7 +93,8 @@ class InnerTube(object):
                  youtube="https://www.youtube.com", suggest="https://clients1.google.com",
                  sponsor="https://sponsor.ajay.app", dislikes="https://returnyoutubedislikeapi.com"):
         self.net = upstream
-        self.hl, self.gl = hl, gl
+        self.hl, self.gl = hl, gl               # the defaults; each request of the TV can ask for its own
+        self._loc = threading.local()
         self.stats = stats or adblock.AdStats()
         self.log = log
         self.youtube, self.suggest_host, self.sponsor, self.dislikes = youtube, suggest, sponsor, dislikes
@@ -134,8 +140,19 @@ class InnerTube(object):
             self._visitor = visitor
         return visitor
 
+    # -- the language and country YouTube answers in (the TV's "Idioma" and "País"), per request ----------------
+
+    def use_locale(self, hl=None, gl=None):
+        """For the requests this thread makes next: YouTube's language (hl, as "es-419") and country (gl, as "MX")."""
+        self._loc.hl = hl if hl and LANG_RE.match(hl) else None
+        self._loc.gl = gl if gl and REGION_RE.match(gl) else None
+
+    def locale(self):
+        return (getattr(self._loc, "hl", None) or self.hl, getattr(self._loc, "gl", None) or self.gl)
+
     def post(self, client, endpoint, fields, visitor=False, token=None):
-        client_ctx = {"clientName": client.name, "clientVersion": client.version, "hl": self.hl, "gl": self.gl}
+        hl, gl = self.locale()
+        client_ctx = {"clientName": client.name, "clientVersion": client.version, "hl": hl, "gl": gl}
         client_ctx.update(client.context)
         if client.android_sdk:
             client_ctx["androidSdkVersion"] = client.android_sdk
@@ -181,8 +198,9 @@ class InnerTube(object):
         return parse.parse_search(self.post(WEB, "search", fields))
 
     def suggestions(self, text):
+        hl, gl = self.locale()
         url = "%s/complete/search?client=youtube-lr&ds=yt&xhr=t&oe=utf-8&hl=%s&gl=%s&q=%s" % (
-            self.suggest_host, urllib.parse.quote(self.hl), urllib.parse.quote(self.gl), urllib.parse.quote(text))
+            self.suggest_host, urllib.parse.quote(hl), urllib.parse.quote(gl), urllib.parse.quote(text))
         return parse.parse_suggestions(self._get(url, what="suggestions").text())
 
     def channel(self, channel_id, tab="videos", cont=None):
@@ -415,7 +433,7 @@ class InnerTube(object):
                 return {"reply": reply, "mode": "muxed", "video": [], "audio": None, "muxed": muxed,
                         "height": muxed["height"]}
             return None
-        ladder, audio = pick_adaptive(reply["formats"], max_height, codec)
+        ladder, audio = pick_adaptive(reply["formats"], max_height, codec, lang=self.locale()[0])
         if ladder and audio:
             top = ladder[0]
             if self.reachable(top["url"], client.ua, top["clen"]) and \
@@ -429,7 +447,7 @@ class InnerTube(object):
         return None
 
     def streams(self, video_id, max_height=1080, codec="avc1", fresh=False):
-        key = (video_id, max_height, codec)
+        key = (video_id, max_height, codec, self.locale()[0])     # the audio track and the captions' names follow it
         now = time.time()
         with self._lock:
             cached = self._players.get(key)
@@ -580,8 +598,9 @@ def pick_muxed(formats):
     return None
 
 
-def pick_adaptive(formats, max_height, codec="avc1", prefer_60=False):
-    """A ladder of video sizes (highest first, at most max_height, one per height) and one audio stream."""
+def pick_adaptive(formats, max_height, codec="avc1", prefer_60=False, lang=""):
+    """A ladder of video sizes (highest first, at most max_height, one per height) and one audio stream: in the
+    language asked for when the video has several (dubbed) tracks, else the original one."""
     def family(test):
         out = [f for f in formats if not f["muxed"] and f["kind"] == "video" and f["height"] > 0 and test(f)
                and f["init"] and f["index"]]
@@ -621,7 +640,9 @@ def pick_adaptive(formats, max_height, codec="avc1", prefer_60=False):
                  lambda f: f["container"] == "webm" and f["codecs"] == "opus"):
         candidates = [f for f in audios if test(f)]
         if candidates:
+            base = (lang or "").split("-")[0].lower()
+            mine = [f for f in candidates if base and f.get("audioTrackId", "").split(".")[0].split("-")[0].lower() == base]
             defaults = [f for f in candidates if f["audioDefault"]]
-            audio = max(defaults or candidates, key=lambda f: f["bitrate"])
+            audio = max(mine or defaults or candidates, key=lambda f: f["bitrate"])
             break
     return ladder, audio

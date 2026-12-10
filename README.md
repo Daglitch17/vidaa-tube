@@ -40,6 +40,10 @@ Apaga la TV y desconéctala 10 segundos: VidaaTube ya está en el menú.
 
 Prende la Raspberry y abre **VidaaTube** desde el menú de la TV.
 
+En **Ajustes › Idioma y país** eliges cualquiera de los idiomas y países de YouTube: cambian los títulos, la
+búsqueda, los subtítulos, el audio doblado y lo popular. Los menús vienen en español, inglés, portugués, francés,
+alemán, italiano y danés (en los demás idiomas, en inglés).
+
 ## Si algo falla
 
 En la Raspberry:
@@ -54,5 +58,5 @@ Si la TV no encuentra el puente, pon el DNS de la TV en `1.1.1.1` (Configuració
 GPL-3.0. Usa ideas o código de ReVanced, Playtube, Shaka Player, la fuente Roboto (SIL OFL), SponsorBlock,
 Return YouTube Dislike y DeArrow. No está afiliado a Google, YouTube ni Hisense.
 
-Pruebas: `python -m pytest bridge/tests` y `node tests/sponsorblock.test.js`; con
+Pruebas: `python -m pytest bridge/tests`, `node tests/sponsorblock.test.js` y `node tests/i18n.test.js`; con
 `python bridge/vidaatube.py --mock --port 8790` abierto, `tests/e2e_*.py` prueban la app en Chrome.

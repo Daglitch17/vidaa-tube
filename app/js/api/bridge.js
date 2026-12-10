@@ -9,7 +9,11 @@
     this.base = (base || '').replace(/\/+$/, '');
   }
 
-  Bridge.prototype.url = function (path, params) { return this.base + path + u.qs(params || {}); };
+  /* every request carries the language and country of Ajustes: YouTube answers in them */
+  Bridge.prototype.url = function (path, params) {
+    var S = VT.settings;
+    return this.base + path + u.qs(u.assign({ hl: S.get('lang'), gl: S.get('region') }, params || {}));
+  };
   Bridge.prototype.abs = function (path) {
     if (!path) return path;
     return path.charAt(0) === '/' ? this.base + path : path;

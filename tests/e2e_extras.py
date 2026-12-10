@@ -104,7 +104,7 @@ with sync_playwright() as p:
     shot(page, "07-player-list")
     # like it
     ev(page, "VT.nav.focus(document.querySelectorAll('.p-like')[0]); VT.nav.current().vtActivate()")
-    page.wait_for_timeout(800)
+    page.wait_for_timeout(1500)
     check(ev(page, "document.querySelectorAll('.p-like')[0].classList.contains('on')"), "Me gusta marcado")
     # the end of the video: next one of the list
     ev(page, "var v = document.querySelector('video'); v.currentTime = v.duration - 0.5")
@@ -152,10 +152,10 @@ with sync_playwright() as p:
     ev(page, "VT.app.go('settings')")
     page.wait_for_timeout(500)
     sections = ev(page, "[].map.call(document.querySelectorAll('.set-section'), function (s) { return s.textContent })")
-    check(sections == ["Cuenta de YouTube", "Puente", "Reproducción", "SponsorBlock", "Apariencia", "Instalar en la TV", "Más"],
-          "Ajustes, en pocas secciones: %s" % sections)
+    check(sections == ["Cuenta de YouTube", "Puente", "Idioma y país", "Reproducción", "SponsorBlock", "Apariencia",
+                       "Instalar en la TV", "Más"], "Ajustes, en pocas secciones: %s" % sections)
     rows = ev(page, "document.querySelectorAll('.set-row').length")
-    check(rows <= 22, "y pocas opciones (%d)" % rows)
+    check(rows <= 24, "y pocas opciones (%d)" % rows)
     shot(page, "12-settings-light")
     # SponsorBlock: one choice instead of one per category
     ev(page, "[].filter.call(document.querySelectorAll('.set-row'), function (r) { return r.textContent.indexOf('Saltar patrocinios') === 0 })[0].vtCycle(1)")
@@ -184,8 +184,52 @@ with sync_playwright() as p:
     page.wait_for_timeout(1500)
 
     check(len(watch_posts) >= 2, "reportes al historial de YouTube: %d" % len(watch_posts))
-    ev(page, "localStorage.clear()")
+
+    # -- languages and countries: all of YouTube's, for its answers and for the menus ---------------------------
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/" in r.url else None)
+    ev(page, "VT.app.go('settings')")
+    page.wait_for_timeout(500)
+    def open_row(label):
+        ev(page, "[].filter.call(document.querySelectorAll('.set-row'), function (r) { return r.querySelector('.lbl')"
+                 ".firstChild.nodeValue === %r })[0].vtActivate()" % label)
+        page.wait_for_timeout(400)
+    open_row("Idioma")
+    langs = ev(page, "document.querySelectorAll('.panel .opt').length")
+    check(langs >= 80, "todos los idiomas de YouTube: %d" % langs)
+    check(ev(page, "VT.nav.current().textContent.indexOf('Español (Latinoamérica)') >= 0"), "el menú abre en el idioma elegido")
+    shot(page, "15-idiomas")
+    ev(page, "[].filter.call(document.querySelectorAll('.panel .opt'), function (o) { return o.textContent.indexOf('English (US)') >= 0 })[0].vtActivate()")
+    page.wait_for_timeout(3500)                                  # the page reloads in English
+    check(ev(page, "document.documentElement.lang") == "en", "la app se recarga en inglés")
+    rail = ev(page, "[].map.call(document.querySelectorAll('.rail-item .lbl'), function (s) { return s.textContent })")
+    check(rail[:2] == ["Search", "Home"], "el menú lateral en inglés: %s" % rail)
+    check("Subscriptions" in ev(page, "document.body.innerText"), "el inicio en inglés")
+    check(any("hl=en" in u for u in asked), "el puente recibe el idioma (hl=en)")
+    ev(page, "VT.app.go('settings')")
+    page.wait_for_timeout(500)
+    sections = ev(page, "[].map.call(document.querySelectorAll('.set-section'), function (s) { return s.textContent })")
+    check(sections[:3] == ["YouTube account", "Bridge", "Language and country"], "Ajustes en inglés: %s" % sections)
+    open_row("Country")
+    names = ev(page, "[].map.call(document.querySelectorAll('.panel .opt'), function (o) { return o.textContent })")
+    check(len(names) >= 100 and any("United States" in n for n in names), "los países de YouTube: %d" % len(names))
+    ev(page, "[].filter.call(document.querySelectorAll('.panel .opt'), function (o) { return o.textContent.indexOf('United States') >= 0 })[0].vtActivate()")
+    page.wait_for_timeout(2500)
+    check(ev(page, "VT.settings.get('region')") == "US", "país: Estados Unidos")
+    check(any("gl=US" in u for u in asked), "el puente recibe el país (gl=US)")
+    ev(page, "VT.app.go('settings')")
+    page.wait_for_timeout(500)
+    shot(page, "16-settings-english")
+    ev(page, "VT.settings.set('lang', 'de'); location.reload()")
+    page.wait_for_timeout(3000)
+    check(ev(page, "document.documentElement.lang") == "de" and "Abos" in ev(page, "document.body.innerText"),
+          "y en alemán")
+    shot(page, "17-home-deutsch")
     page.request.post(URL + "/api/account/signout")
+    ev(page, "VT.settings.set('lang', 'en'); location.reload()")
+    page.wait_for_timeout(3500)
+    check("Music" in ev(page, "document.body.innerText"), "sin cuenta, los temas del inicio en inglés")
+    ev(page, "localStorage.clear()")
     browser.close()
 
 print("\nerrores de consola:", [c for c in consoles if "favicon" not in c][:8])

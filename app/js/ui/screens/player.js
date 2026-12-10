@@ -52,7 +52,7 @@
     var flash = el('div.p-flash');
     var spinner = el('div.spinner.p-spinner.on');
 
-    var backBtn = el('div.p-back', { 'data-f': true, html: u.icon('back') + 'Volver' });
+    var backBtn = el('div.p-back', { 'data-f': true, html: u.icon('back') + u.esc(VT.t('Volver')) });
     var avatar = el('div.p-avatar');
     var daTitle = item.dearrowTitle || '';
     var title = el('div.p-title', { text: daTitle || item.title || '' });
@@ -69,25 +69,25 @@
     var nowText = el('span.now', { text: '0:00' }), chapterText = el('span.chapter'), durText = el('span.dur');
     var times = el('div.p-times', null, [nowText, chapterText, durText]);
 
-    var rewindBtn = button('rewind', 'Retroceder 10 s');
-    var playBtn = button('pause', 'Pausa');
+    var rewindBtn = button('rewind', VT.t('Retroceder 10 s'));
+    var playBtn = button('pause', VT.t('Pausa'));
     playBtn.id = 'p-play';
-    var forwardBtn = button('forward', 'Adelantar 10 s');
+    var forwardBtn = button('forward', VT.t('Adelantar 10 s'));
     var likeBtn = el('div.pbtn.text.p-like', { 'data-f': true, html: u.icon('like') + '<span class="v"></span>' });
-    likeBtn.appendChild(el('span.tip', { text: 'Me gusta' }));
+    likeBtn.appendChild(el('span.tip', { text: VT.t('Me gusta') }));
     var dislikeBtn = el('div.pbtn.text.p-like', { 'data-f': true, html: u.icon('dislike') + '<span class="v"></span>' });
-    dislikeBtn.appendChild(el('span.tip', { text: 'No me gusta' }));
-    var moreBtn = button('more', 'Más opciones', 'right');
-    var qualityBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('hd') + '<span class="v">Auto</span>' });
-    qualityBtn.appendChild(el('span.tip', { text: 'Calidad' }));
+    dislikeBtn.appendChild(el('span.tip', { text: VT.t('No me gusta') }));
+    var moreBtn = button('more', VT.t('Más opciones'), 'right');
+    var qualityBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('hd') + '<span class="v">' + u.esc(VT.t('Auto')) + '</span>' });
+    qualityBtn.appendChild(el('span.tip', { text: VT.t('Calidad') }));
     var speedBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('speed') + '<span class="v">1x</span>' });
-    speedBtn.appendChild(el('span.tip', { text: 'Velocidad' }));
-    var ccBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('cc') + '<span class="v">No</span>' });
-    ccBtn.appendChild(el('span.tip', { text: 'Subtítulos' }));
+    speedBtn.appendChild(el('span.tip', { text: VT.t('Velocidad') }));
+    var ccBtn = el('div.pbtn.text.right', { 'data-f': true, html: u.icon('cc') + '<span class="v">' + u.esc(VT.t('No')) + '</span>' });
+    ccBtn.appendChild(el('span.tip', { text: VT.t('Subtítulos') }));
     // floated right: the first in the DOM is the rightmost
     var buttons = el('div.p-buttons', { 'data-group': true },
       [rewindBtn, playBtn, forwardBtn, likeBtn, dislikeBtn, moreBtn, qualityBtn, speedBtn, ccBtn]);
-    var moreHint = el('div.p-more', { 'data-f': true, html: (queue ? 'Lista y más videos ' : 'Más videos ') + u.icon('down') });
+    var moreHint = el('div.p-more', { 'data-f': true, html: u.esc(queue ? VT.t('Lista y más videos') : VT.t('Más videos')) + ' ' + u.icon('down') });
     var bottom = el('div.p-bottom', null, [info, scrub, times, buttons, moreHint]);
     var uiBox = el('div.p-ui', null, [el('div.p-shade-top'), el('div.p-shade-bottom'), backBtn, chapStrip, bottom]);
 
@@ -143,15 +143,15 @@
       }
       var seg = kind === 'skip' ? skipSeg : (kind === 'highlight' ? highlightSeg : sb.undoSegment);
       var cat = S.category(seg.category) || { label: seg.category, color: '#fff' };
-      var label = kind === 'skip' ? 'Saltar ' + cat.label.toLowerCase()
-        : (kind === 'highlight' ? 'Ir al momento destacado' : 'Deshacer salto de ' + cat.label.toLowerCase());
+      var label = kind === 'skip' ? VT.t('Saltar {what}', { what: cat.label.toLowerCase() })
+        : (kind === 'highlight' ? VT.t('Ir al momento destacado') : VT.t('Deshacer salto de {what}', { what: cat.label.toLowerCase() }));
       pill.innerHTML = '<span class="dot" style="background:' + cat.color + '"></span>' + u.esc(label) +
         (uiOn ? '' : '<small>OK</small>');
       pill.className = 'p-pill on' + (VT.nav.current() === pill ? ' focus' : '');
     }
     function pillAction() {
       if (pillKind === 'undo') {
-        if (sb.undo()) VT.ui.toast('Salto deshecho');
+        if (sb.undo()) VT.ui.toast(VT.t('Salto deshecho'));
         undoUntil = 0;
       } else {
         sb.skipCurrent();
@@ -231,7 +231,7 @@
         var r = engine.range(), span = Math.max(1, r.end - r.start), behind = Math.max(0, r.end - t);
         pct = u.clamp((t - r.start) / span * 100, 0, 100);
         nowText.textContent = behind < 15 ? '' : '−' + u.time(behind);
-        durText.innerHTML = '<span class="live-dot' + (behind < 15 ? ' at' : '') + '"></span>EN VIVO';
+        durText.innerHTML = '<span class="live-dot' + (behind < 15 ? ' at' : '') + '"></span>' + u.esc(VT.t('EN VIVO'));
       } else {
         nowText.textContent = u.time(t);
         durText.textContent = u.time(d);
@@ -247,14 +247,14 @@
       if (playBtn.vtPaused !== paused) {
         playBtn.vtPaused = paused;
         playBtn.firstChild.outerHTML = u.icon(paused ? 'play' : 'pause');
-        playBtn.lastChild.textContent = paused ? 'Reproducir' : 'Pausa';
+        playBtn.lastChild.textContent = paused ? VT.t('Reproducir') : VT.t('Pausa');
       }
       var h = engine.height();
-      qualityBtn.querySelector('.v').textContent = (engine.fixedHeight ? engine.fixedHeight + 'p' : 'Auto') +
+      qualityBtn.querySelector('.v').textContent = (engine.fixedHeight ? engine.fixedHeight + 'p' : VT.t('Auto')) +
         (h && !engine.fixedHeight ? ' · ' + h + 'p' : '');
       speedBtn.querySelector('.v').textContent = speed + 'x';
       var caps = (meta && meta.captions) || [];
-      ccBtn.querySelector('.v').textContent = subTrack >= 0 ? (caps[subTrack].lang || 'Sí').toUpperCase() : 'No';
+      ccBtn.querySelector('.v').textContent = subTrack >= 0 ? (caps[subTrack].lang || VT.t('Sí')).toUpperCase() : VT.t('No');
       if (statsOn) drawStats();
     }
 
@@ -262,16 +262,16 @@
       var s = engine.stats();
       var lines = [
         ['video', id],
-        ['cliente', meta ? meta.client : '-'],
-        ['modo', s.mode + (meta && meta.codec ? ' · pedido ' + meta.codec : '')],
-        ['tamaño', s.size + (meta && meta.heights && meta.heights.length ? ' · opciones ' + meta.heights.join('/') : '')],
-        ['códecs', s.codecs || (meta && meta.videoCodec) || '-'],
-        ['red', s.bandwidth || '-'],
-        ['búfer', s.buffer],
-        ['perdidos', s.dropped || '-'],
-        ['anuncios', (meta ? meta.adsBlocked : 0) + ' bloqueados en este video'],
-        ['sponsor', sb.segments.length + ' segmentos'],
-        ['velocidad', engine.rate() + 'x']
+        [VT.t('cliente'), meta ? meta.client : '-'],
+        [VT.t('modo'), VT.t(s.mode) + (meta && meta.codec ? ' · ' + VT.t('pedido {codec}', { codec: meta.codec }) : '')],
+        [VT.t('tamaño'), s.size + (meta && meta.heights && meta.heights.length ? ' · ' + VT.t('opciones {list}', { list: meta.heights.join('/') }) : '')],
+        [VT.t('códecs'), s.codecs || (meta && meta.videoCodec) || '-'],
+        [VT.t('red'), s.bandwidth || '-'],
+        [VT.t('búfer'), s.buffer],
+        [VT.t('perdidos'), s.dropped || '-'],
+        [VT.t('anuncios'), VT.t('{n} bloqueados en este video', { n: meta ? meta.adsBlocked : 0 })],
+        ['sponsor', VT.t('{n} segmentos', { n: sb.segments.length })],
+        [VT.t('velocidad'), engine.rate() + 'x']
       ];
       stats.innerHTML = lines.map(function (l) {
         return '<div><b>' + l[0] + '</b>' + u.esc(String(l[1])) + '</div>';
@@ -316,7 +316,7 @@
       pvChapter.textContent = ch ? ch.title : '';
       pvTime.textContent = live ? '−' + u.time(Math.max(0, engine.range().end - seekTo)) : u.time(seekTo);
       var chs = (next && next.chapters) || [];
-      seekHint.textContent = 'OK para ir · Atrás para cancelar' + (chs.length > 1 ? ' · ▲ capítulos' : '');
+      seekHint.textContent = VT.t('OK para ir · Atrás para cancelar') + (chs.length > 1 ? ' · ▲ ' + VT.t('capítulos') : '');
       seekHint.className = 'p-seekhint on';
     }
 
@@ -336,7 +336,7 @@
       var from = seekTo !== null ? seekTo : engine.time();
       var current = chapterAt(from) || chs[0];
       u.empty(chapStrip);
-      var row = VT.ui.row('Capítulos');
+      var row = VT.ui.row(VT.t('Capítulos'));
       var focusCard = null, cards = [];
       chs.forEach(function (c, i) {
         var withEnd = { start: c.start, end: i + 1 < chs.length ? chs[i + 1].start : engine.duration(), title: c.title };
@@ -421,7 +421,7 @@
         if (dir > 0 && chs[i].start > t + 1) { goal = chs[i]; break; }
         if (dir < 0 && chs[i].start < t - 3) goal = chs[i];
       }
-      if (goal) { engine.seek(goal.start); VT.ui.toast('Capítulo: <b>' + u.esc(goal.title) + '</b>'); showUI(); }
+      if (goal) { engine.seek(goal.start); VT.ui.toast(VT.t('Capítulo: <b>{name}</b>', { name: u.esc(goal.title) })); showUI(); }
     }
 
     // ---- Me gusta / No me gusta (counts from Return YouTube Dislike; rating with your account) ------------------
@@ -448,18 +448,18 @@
     function rate(r) {
       bump();
       if (!VT.api.signedIn()) {
-        VT.ui.toast(VT.api.canAccount() ? 'Inicia sesión en <b>Ajustes › Cuenta de YouTube</b> para calificar videos'
-          : 'Calificar videos necesita el puente y tu cuenta de YouTube');
+        VT.ui.toast(VT.api.canAccount() ? VT.t('Inicia sesión en <b>Ajustes › Cuenta de YouTube</b> para calificar videos')
+          : VT.t('Calificar videos necesita el puente y tu cuenta de YouTube'));
         return;
       }
       var old = state ? state.rating : 'none';
       var to = old === r ? 'none' : r;
       setRating(old, to);
       VT.api.rate(id, to).then(function () {
-        VT.ui.toast(to === 'like' ? 'Te gusta este video' : (to === 'dislike' ? 'No te gusta este video' : 'Calificación quitada'));
+        VT.ui.toast(to === 'like' ? VT.t('Te gusta este video') : (to === 'dislike' ? VT.t('No te gusta este video') : VT.t('Calificación quitada')));
       }, function (err) {
         setRating(to, old);
-        VT.ui.toast('No se pudo calificar. ' + u.esc(u.errorText(err)));
+        VT.ui.toast(VT.t('No se pudo calificar.') + ' ' + u.esc(u.errorText(err)));
       });
     }
     likeBtn.vtActivate = function () { rate('like'); };
@@ -497,7 +497,7 @@
       seekTo = null;
       if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; }
       drawUI();
-      VT.ui.toast('Sigue donde ibas', 1500);
+      VT.ui.toast(VT.t('Sigue donde ibas'), 1500);
     }
     // with the pointer: a click on the bar seeks there
     scrub.addEventListener('click', function (e) {
@@ -517,19 +517,19 @@
 
     function qualityMenu() {
       var heights = engine.heights();
-      var items = [{ label: 'Automática', hint: engine.height() ? 'ahora ' + engine.height() + 'p' : '',
+      var items = [{ label: VT.t('Automática'), hint: engine.height() ? VT.t('ahora {h}p', { h: engine.height() }) : '',
                      checked: !engine.fixedHeight, onSelect: function () { engine.setHeight(0); drawUI(); } }];
       heights.forEach(function (h) {
         items.push({ label: h + 'p', hint: h >= 720 ? 'HD' : '', checked: engine.fixedHeight === h,
-                     onSelect: function () { engine.setHeight(h); VT.ui.toast('Calidad: <b>' + h + 'p</b>'); drawUI(); } });
+                     onSelect: function () { engine.setHeight(h); VT.ui.toast(VT.t('Calidad: <b>{h}p</b>', { h: h })); drawUI(); } });
       });
-      if (heights.length < 2) items.push({ label: 'Este video solo tiene una calidad disponible aquí', inert: true });
-      VT.ui.menu('Calidad', items);
+      if (heights.length < 2) items.push({ label: VT.t('Este video solo tiene una calidad disponible aquí'), inert: true });
+      VT.ui.menu(VT.t('Calidad'), items);
     }
 
     function speedMenu() {
-      VT.ui.menu('Velocidad', SPEEDS.map(function (r) {
-        return { label: r === 1 ? 'Normal' : r + 'x', checked: speed === r,
+      VT.ui.menu(VT.t('Velocidad'), SPEEDS.map(function (r) {
+        return { label: r === 1 ? VT.t('Normal') : r + 'x', checked: speed === r,
                  onSelect: function () {
                    speed = r;
                    engine.setRate(r);
@@ -541,10 +541,10 @@
 
     function subtitlesMenu() {
       var caps = (meta && meta.captions) || [];
-      if (!caps.length) { VT.ui.toast('Este video no tiene subtítulos'); return; }
-      VT.ui.menu('Subtítulos', [{ label: 'Desactivados', checked: subTrack < 0, onSelect: function () { setSubtitles(-1); } }]
+      if (!caps.length) { VT.ui.toast(VT.t('Este video no tiene subtítulos')); return; }
+      VT.ui.menu(VT.t('Subtítulos'), [{ label: VT.t('Desactivados'), checked: subTrack < 0, onSelect: function () { setSubtitles(-1); } }]
         .concat(caps.map(function (c, i) {
-          return { label: (c.name || c.lang) + (c.auto ? ' (automáticos)' : ''), checked: subTrack === i,
+          return { label: (c.name || c.lang) + (c.auto ? ' ' + VT.t('(automáticos)') : ''), checked: subTrack === i,
                    onSelect: function () { setSubtitles(i); } };
         })));
     }
@@ -553,58 +553,59 @@
       if (!meta) return;
       var caps = meta.captions || [];
       var items = [
-        { label: 'Calidad', hint: engine.fixedHeight ? engine.fixedHeight + 'p' : 'Automática', onSelect: qualityMenu },
-        { label: 'Velocidad', hint: speed + 'x', onSelect: speedMenu },
-        { label: 'Subtítulos', hint: subTrack >= 0 ? (caps[subTrack].name || caps[subTrack].lang) : (caps.length ? 'No' : 'No hay'),
+        { label: VT.t('Calidad'), hint: engine.fixedHeight ? engine.fixedHeight + 'p' : VT.t('Automática'), onSelect: qualityMenu },
+        { label: VT.t('Velocidad'), hint: speed + 'x', onSelect: speedMenu },
+        { label: VT.t('Subtítulos'), hint: subTrack >= 0 ? (caps[subTrack].name || caps[subTrack].lang) : (caps.length ? VT.t('No') : VT.t('No hay')),
           onSelect: subtitlesMenu },
-        { label: 'SponsorBlock', hint: S.get('sbEnabled') ? 'Activado' : 'Desactivado', onSelect: function () {
+        { label: 'SponsorBlock', hint: S.get('sbEnabled') ? VT.t('Activado') : VT.t('Desactivado'), onSelect: function () {
           S.set('sbEnabled', !S.get('sbEnabled'));
-          VT.ui.toast('SponsorBlock ' + (S.get('sbEnabled') ? 'activado' : 'desactivado'));
+          VT.ui.toast(S.get('sbEnabled') ? VT.t('SponsorBlock activado') : VT.t('SponsorBlock desactivado'));
           if (S.get('sbEnabled') && !sb.segments.length) loadSegments(); else sb.update();
           drawMarks();
         } },
-        { label: 'Información técnica', hint: statsOn ? 'Visible' : '', onSelect: function () {
+        { label: VT.t('Información técnica'), hint: statsOn ? VT.t('Visible') : '', onSelect: function () {
           statsOn = !statsOn; stats.className = 'p-stats' + (statsOn ? ' on' : ''); if (statsOn) drawStats();
         } }
       ];
       if (engine.isLive()) {
-        items.unshift({ label: 'Ir al momento en vivo', onSelect: function () { engine.goLive(); showUI(true); } });
+        items.unshift({ label: VT.t('Ir al momento en vivo'), onSelect: function () { engine.goLive(); showUI(true); } });
       }
       if (queue) {
         var nextUp = queue.items[queue.index + 1];
-        items.unshift({ label: 'Ver la lista', hint: (queue.index + 1) + ' de ' + queue.items.length, onSelect: openPanel });
-        if (nextUp) items.unshift({ label: 'Siguiente de la lista', hint: nextUp.title, onSelect: function () { goQueue(queue.index + 1); } });
+        items.unshift({ label: VT.t('Ver la lista'), hint: VT.t('{i} de {n}', { i: queue.index + 1, n: queue.items.length }), onSelect: openPanel });
+        if (nextUp) items.unshift({ label: VT.t('Siguiente de la lista'), hint: nextUp.title, onSelect: function () { goQueue(queue.index + 1); } });
       }
       if (VT.api.signedIn()) {
-        items.push({ label: 'Guardar en Ver más tarde', onSelect: function () {
-          VT.api.watchLater(id).then(function () { VT.ui.toast('Guardado en <b>Ver más tarde</b>'); },
-            function (err) { VT.ui.toast('No se pudo guardar. ' + u.esc(u.errorText(err))); });
+        items.push({ label: VT.t('Guardar en Ver más tarde'), onSelect: function () {
+          VT.api.watchLater(id).then(function () { VT.ui.toast(VT.t('Guardado en <b>Ver más tarde</b>')); },
+            function (err) { VT.ui.toast(VT.t('No se pudo guardar.') + ' ' + u.esc(u.errorText(err))); });
         } });
       }
       var cid = meta.channelId || item.channelId;
       if (cid && VT.api.signedIn() && state && state.subscribed !== null && state.subscribed !== undefined) {
         var subscribed = state.subscribed;
-        items.push({ label: subscribed ? 'Cancelar suscripción en YouTube' : 'Suscribirse en YouTube', hint: meta.channel,
+        items.push({ label: subscribed ? VT.t('Cancelar suscripción en YouTube') : VT.t('Suscribirse en YouTube'), hint: meta.channel,
           onSelect: function () {
             VT.api.subscribe(state.channelId || cid, !subscribed).then(function () {
               state.subscribed = !subscribed;
-              VT.ui.toast(subscribed ? 'Suscripción cancelada' : 'Te suscribiste a <b>' + u.esc(meta.channel) + '</b>');
-            }, function (err) { VT.ui.toast('No se pudo cambiar la suscripción. ' + u.esc(u.errorText(err))); });
+              VT.ui.toast(subscribed ? VT.t('Suscripción cancelada') : VT.t('Te suscribiste a <b>{name}</b>', { name: u.esc(meta.channel) }));
+            }, function (err) { VT.ui.toast(VT.t('No se pudo cambiar la suscripción.') + ' ' + u.esc(u.errorText(err))); });
           } });
       }
       if (cid) {
-        items.push({ label: 'Ir al canal', hint: meta.channel, onSelect: function () {
+        items.push({ label: VT.t('Ir al canal'), hint: meta.channel, onSelect: function () {
           save();
           VT.app.open('channel', { id: cid, title: meta.channel, thumb: next && next.owner ? next.owner.thumb : '' });
         } });
         var following = VT.lib.isFollowing(cid);
-        items.push({ label: following ? 'Dejar de seguir en esta TV' : 'Seguir en esta TV', hint: meta.channel, onSelect: function () {
+        items.push({ label: following ? VT.t('Dejar de seguir en esta TV') : VT.t('Seguir en esta TV'), hint: meta.channel, onSelect: function () {
           if (following) VT.lib.unfollow(cid);
           else VT.lib.follow({ id: cid, title: meta.channel, thumb: next && next.owner ? next.owner.thumb : '' });
-          VT.ui.toast(following ? 'Dejaste de seguir a <b>' + u.esc(meta.channel) + '</b>' : 'Ahora sigues a <b>' + u.esc(meta.channel) + '</b>');
+          var who = { name: u.esc(meta.channel) };
+          VT.ui.toast(following ? VT.t('Dejaste de seguir a <b>{name}</b>', who) : VT.t('Ahora sigues a <b>{name}</b>', who));
         } });
       }
-      VT.ui.menu('Opciones', items);
+      VT.ui.menu(VT.t('Opciones'), items);
     }
 
     // ---- more videos and chapters (below the controls) ------------------------------------------------------
@@ -614,7 +615,7 @@
       u.empty(panel);
       var first = null;
       if (next.chapters && next.chapters.length) {
-        var crow = VT.ui.row('Capítulos');
+        var crow = VT.ui.row(VT.t('Capítulos'));
         var current = chapterAt(engine.time());
         var painted = [];
         next.chapters.forEach(function (c, i) {
@@ -629,8 +630,9 @@
         setTimeout(function () { painted.forEach(function (card) { card.vtPaint(); }); }, 0);
       }
       if (queue) {
-        var qrow = VT.ui.row((queue.shuffled ? 'Lista (aleatoria): ' : 'Lista: ') + (queue.title || '') +
-          ' · ' + (queue.index + 1) + ' de ' + queue.items.length);
+        var named = { name: queue.title || '' };
+        var qrow = VT.ui.row((queue.shuffled ? VT.t('Lista (aleatoria): {name}', named) : VT.t('Lista: {name}', named)) +
+          ' · ' + VT.t('{i} de {n}', { i: queue.index + 1, n: queue.items.length }));
         queue.items.forEach(function (v, i) {
           var card = VT.ui.videoCard(v, { onSelect: function () { goQueue(i); } });
           if (i === queue.index) card.className += ' now';
@@ -640,7 +642,7 @@
         panel.appendChild(qrow.el);
         if (!first) first = qrow.track.querySelector('[data-f]');
       }
-      var rrow = VT.ui.row('Más videos', { card: { onSelect: function (v) { playOther(v); } } });
+      var rrow = VT.ui.row(VT.t('Más videos'), { card: { onSelect: function (v) { playOther(v); } } });
       rrow.set(next.related.slice(0, 20));
       panel.appendChild(rrow.el);
       panelOn = true;
@@ -691,8 +693,8 @@
       if (!up || (!inList && !S.get('autoplay'))) { showUI(true); return; }
       var left = 6;
       function draw() {
-        nextBox.innerHTML = '<div class="lbl">' + (inList ? 'Siguiente en la lista' : 'Siguiente') + ' en ' + left +
-          ' s · OK para verlo ya · Atrás para quedarte</div><div class="t">' + u.esc(up.dearrowTitle || up.title) + '</div>';
+        nextBox.innerHTML = '<div class="lbl">' + u.esc((inList ? VT.t('Siguiente en la lista en {n} s', { n: left }) : VT.t('Siguiente en {n} s', { n: left })) +
+          ' · ' + VT.t('OK para verlo ya · Atrás para quedarte')) + '</div><div class="t">' + u.esc(up.dearrowTitle || up.title) + '</div>';
       }
       draw();
       nextBox.className = 'p-next on';
@@ -731,9 +733,9 @@
       cancelNext();
       spinner.className = 'spinner p-spinner';
       u.empty(errorBox);
-      errorBox.appendChild(VT.ui.message(titleText || 'No se pudo reproducir', message, [
-        { label: 'Reintentar', fn: function () { u.empty(errorBox); failed = false; start(true); } },
-        { label: 'Volver', fn: function () { VT.app.back(); } }
+      errorBox.appendChild(VT.ui.message(titleText || VT.t('No se pudo reproducir'), message, [
+        { label: VT.t('Reintentar'), fn: function () { u.empty(errorBox); failed = false; start(true); } },
+        { label: VT.t('Volver'), fn: function () { VT.app.back(); } }
       ]));
       VT.nav.focusFirst(errorBox);
     }
@@ -758,7 +760,7 @@
           if (!alive) return;
           spinner.className = 'spinner p-spinner';
           showUI(true);
-          if (resumed) VT.ui.toast('Continuando desde <b>' + u.time(startAt) + '</b>', 3500);
+          if (resumed) VT.ui.toast(VT.t('Continuando desde <b>{time}</b>', { time: u.time(startAt) }), 3500);
           if ((S.get('subtitles') || (S.get('subtitleChoice') && S.get('subtitleChoice') !== 'off')) && subTrack < 0) {
             autoSubtitles();
           } else if (subTrack >= 0) {
@@ -775,8 +777,8 @@
         var kind = err && err.kind;
         // the bot check flags the connection, not the video: its own words ("sign in to confirm...") would send
         // you to a sign-in that changes nothing (Playtube's lesson)
-        fail(u.errorText(err), kind === 'blocked' ? 'YouTube bloquea tu conexión por ahora'
-          : (kind === 'age' ? 'Video con restricción de edad' : (kind === 'network' ? 'Sin conexión' : null)));
+        fail(u.errorText(err), kind === 'blocked' ? VT.t('YouTube bloquea tu conexión por ahora')
+          : (kind === 'age' ? VT.t('Video con restricción de edad') : (kind === 'network' ? VT.t('Sin conexión') : null)));
       });
     }
 
@@ -821,7 +823,7 @@
       var tracks = (meta && meta.captions) || [];
       var choice = S.get('subtitleChoice');
       if (choice === 'off') return;
-      var lang = choice || S.get('subtitleLang') || 'es';
+      var lang = choice || String(S.get('lang')).split('-')[0];
       for (var i = 0; i < tracks.length; i++) if (tracks[i].lang.indexOf(lang) === 0 && !tracks[i].auto) return setSubtitles(i, true);
       for (var j = 0; j < tracks.length; j++) if (tracks[j].lang.indexOf(lang) === 0) return setSubtitles(j, true);
     }
@@ -830,11 +832,12 @@
       subTrack = i;
       drawUI();
       if (!quiet) S.set('subtitleChoice', i < 0 ? 'off' : (meta.captions[i].lang || '').split('-')[0]);
-      if (i < 0) { subs.clear(); if (!quiet) VT.ui.toast('Subtítulos desactivados'); return; }
+      if (i < 0) { subs.clear(); if (!quiet) VT.ui.toast(VT.t('Subtítulos desactivados')); return; }
       var track = meta.captions[i];
       subs.load(track.url).then(function (n) {
-        if (!quiet) VT.ui.toast('Subtítulos: <b>' + u.esc(track.name || track.lang) + '</b>' + (n ? '' : ' (vacíos)'));
-      }, function (err) { VT.ui.toast('No se pudieron cargar los subtítulos. ' + u.esc(u.errorText(err))); });
+        var named = { name: u.esc(track.name || track.lang) };
+        if (!quiet) VT.ui.toast(n ? VT.t('Subtítulos: <b>{name}</b>', named) : VT.t('Subtítulos: <b>{name}</b> (vacíos)', named));
+      }, function (err) { VT.ui.toast(VT.t('No se pudieron cargar los subtítulos.') + ' ' + u.esc(u.errorText(err))); });
     }
 
     // ---- the video element -----------------------------------------------------------------------------------
@@ -863,8 +866,8 @@
         engine.unload();
         engine._loadPlain(meta.progressive, at, 'progresivo (respaldo)').catch(function (err) { fail(u.errorText(err)); });
       } else {
-        fail('La TV no pudo seguir reproduciendo este video' + (e.code ? ' (código ' + e.code + ')' : '') +
-             '. Vuelve a intentarlo; si pasa con todos los videos, baja la calidad máxima en Ajustes.');
+        fail(VT.t('La TV no pudo seguir reproduciendo este video ({code}). Vuelve a intentarlo; si pasa con todos los ' +
+                  'videos, baja la calidad máxima en Ajustes.', { code: e.code || '?' }));
       }
     });
 
@@ -887,12 +890,12 @@
         case 'chUp': seekChapter(1); return true;
         case 'chDown': seekChapter(-1); return true;
         case 'green': if (pillKind) pillAction(); return true;
-        case 'yellow': if (sb.undo()) VT.ui.toast('Salto deshecho'); return true;
+        case 'yellow': if (sb.undo()) VT.ui.toast(VT.t('Salto deshecho')); return true;
         case 'red': statsOn = !statsOn; stats.className = 'p-stats' + (statsOn ? ' on' : ''); if (statsOn) drawStats(); return true;
       }
       if (chaptersOn) {
         bump();
-        if (name === 'back') { closeChapters(false); VT.ui.toast('Sigue donde ibas', 1500); return true; }
+        if (name === 'back') { closeChapters(false); VT.ui.toast(VT.t('Sigue donde ibas'), 1500); return true; }
         if (name === 'down') { closeChapters(true); return true; }
         if (name === 'up') return true;
         return false;                                              // ◀ ▶ among the chapters, OK goes

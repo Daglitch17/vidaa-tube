@@ -7,9 +7,9 @@
   var S = VT.settings;
 
   var COLORS = [
-    ['red', 'Rojo', '#ff0033'], ['pink', 'Rosa', '#ff2d8a'], ['purple', 'Morado', '#a259ff'],
-    ['blue', 'Azul', '#3ea6ff'], ['cyan', 'Cian', '#00d1e0'], ['green', 'Verde', '#2bd46a'],
-    ['yellow', 'Amarillo', '#ffd21f'], ['orange', 'Naranja', '#ff7a1a'], ['white', 'Blanco', '#f1f1f1']
+    ['red', VT.t('Rojo'), '#ff0033'], ['pink', VT.t('Rosa'), '#ff2d8a'], ['purple', VT.t('Morado'), '#a259ff'],
+    ['blue', VT.t('Azul'), '#3ea6ff'], ['cyan', VT.t('Cian'), '#00d1e0'], ['green', VT.t('Verde'), '#2bd46a'],
+    ['yellow', VT.t('Amarillo'), '#ffd21f'], ['orange', VT.t('Naranja'), '#ff7a1a'], ['white', VT.t('Blanco'), '#f1f1f1']
   ];
   var SUB_SIZES = { small: [3.2, 4.4], normal: [4, 5.6], large: [5, 6.8], xlarge: [6.2, 8.2] };
 

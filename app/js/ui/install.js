@@ -12,6 +12,7 @@
   'use strict';
   var VT = window.VT;
   var u = VT.u;
+  var t = VT.t;
   var el = u.el;
 
   var APP_ID = 'vidaatube';
@@ -92,14 +93,15 @@
     } catch (e) { VT.log.warn('instalar: el menú no se refrescó', e.message); }
   }
 
-  var RESTART = 'Apaga la TV y desconéctala 10 segundos: al encenderla, VidaaTube aparece al final de tus apps.';
-  function restartText(app) { return RESTART.replace('VidaaTube', app.name); }
-  var FALLBACK = ' Si no aparece (algunos proyectores no muestran apps de terceros), guarda esta página en los ' +
-                 'favoritos del navegador de la TV: funciona igual.';
+  function restartText(app) {
+    return t('Apaga la TV y desconéctala 10 segundos: al encenderla, {app} aparece al final de tus apps.', { app: app.name });
+  }
+  var FALLBACK = ' ' + t('Si no aparece (algunos proyectores no muestran apps de terceros), guarda esta página en los ' +
+                         'favoritos del navegador de la TV: funciona igual.');
 
   function viaLegacy(app, resolve) {
     if (!canLegacy()) {
-      resolve({ ok: false, text: 'La TV no dejó instalar apps desde esta página.' + FALLBACK });
+      resolve({ ok: false, text: t('La TV no dejó instalar apps desde esta página.') + FALLBACK });
       return;
     }
     try {
@@ -108,13 +110,13 @@
         refreshLauncher(app.id);
         if (code === 0) {
           if (app === VIDAATUBE) u.store.set(DONE, Date.now());
-          resolve({ ok: true, method: 'legacy', text: 'La TV aceptó la instalación. ' + restartText(app) + FALLBACK });
+          resolve({ ok: true, method: 'legacy', text: t('La TV aceptó la instalación.') + ' ' + restartText(app) + FALLBACK });
         } else {
-          resolve({ ok: false, text: 'La TV rechazó la instalación (código ' + code + ').' + FALLBACK });
+          resolve({ ok: false, text: t('La TV rechazó la instalación (código {code}).', { code: code }) + FALLBACK });
         }
       });
     } catch (e) {
-      resolve({ ok: false, text: 'La TV no dejó instalar apps desde esta página.' + FALLBACK });
+      resolve({ ok: false, text: t('La TV no dejó instalar apps desde esta página.') + FALLBACK });
     }
   }
 
@@ -134,7 +136,7 @@
             if (check && indexOf(check.doc, app.id) >= 0) {
               if (app === VIDAATUBE) u.store.set(DONE, Date.now());
               VT.log.info('instalar:', app.name, 'en la lista de apps,', check.doc.AppInfo.length, 'apps');
-              resolve({ ok: true, method: 'registry', text: 'Listo: ' + app.name + ' está en la lista de apps de tu TV. ' +
+              resolve({ ok: true, method: 'registry', text: t('Listo: {app} está en la lista de apps de tu TV.', { app: app.name }) + ' ' +
                 restartText(app) + FALLBACK });
               return;
             }
@@ -226,27 +228,27 @@
     /* the window that offers it (also from Ajustes) */
     dialog: function () {
       var h = null;
-      var text = el('p', { text: 'Agrégala al menú de apps de tu TV: se abre con el control, con las flechas en vez del ' +
-        'cursor, y sin escribir la dirección. No hace falta cambiar el DNS.' });
-      var where = el('p.install-url', { text: 'Abrirá: ' + appUrl().replace(/[?&]launcher=1$/, '') });
-      var yes = VT.ui.button('Instalar', function () {
+      var text = el('p', { text: t('Agrégala al menú de apps de tu TV: se abre con el control, con las flechas en vez ' +
+        'del cursor, y sin escribir la dirección. No hace falta cambiar el DNS.') });
+      var where = el('p.install-url', { text: t('Abrirá: {url}', { url: appUrl().replace(/[?&]launcher=1$/, '') }) });
+      var yes = VT.ui.button(t('Instalar'), function () {
         u.empty(buttons);
-        text.textContent = 'Instalando…';
+        text.textContent = t('Instalando…');
         install.run().then(function (r) {
           text.textContent = r.text;
-          var okBtn = VT.ui.button('Entendido', function () { h.close(); }, true);
+          var okBtn = VT.ui.button(t('Entendido'), function () { h.close(); }, true);
           buttons.appendChild(okBtn);
           VT.nav.focus(okBtn);
         });
       }, true);
-      var later = VT.ui.button('Ahora no', function () { h.close(); });
-      var never = VT.ui.button('No volver a preguntar', function () {
+      var later = VT.ui.button(t('Ahora no'), function () { h.close(); });
+      var never = VT.ui.button(t('No volver a preguntar'), function () {
         u.store.set(NEVER, true);
         h.close();
-        VT.ui.toast('Puedes instalarla cuando quieras desde <b>Ajustes</b>');
+        VT.ui.toast(t('Puedes instalarla cuando quieras desde <b>Ajustes</b>'));
       });
       var buttons = el('div', null, [yes, later, never]);
-      var box = el('div.dialog.wide', null, [el('h2', { text: 'Instalar VidaaTube en tu TV' }), text, where, buttons]);
+      var box = el('div.dialog.wide', null, [el('h2', { text: t('Instalar VidaaTube en tu TV') }), text, where, buttons]);
       h = VT.ui.overlay(box);
       session(ASKED, '1');
       return h;

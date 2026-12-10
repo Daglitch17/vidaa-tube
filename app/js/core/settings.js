@@ -11,15 +11,15 @@
 
   /* ReVanced's categories, colours and defaults (the "recommended" preset) */
   var CATEGORIES = [
-    { id: 'sponsor', label: 'Patrocinio', color: '#00D400', def: 'skip-once' },
-    { id: 'selfpromo', label: 'Autopromoción', color: '#FFFF00', def: 'manual-skip' },
-    { id: 'interaction', label: 'Recordatorio de interacción', color: '#CC00FF', def: 'manual-skip' },
-    { id: 'poi_highlight', label: 'Momento destacado', color: '#FF1684', def: 'manual-skip' },
-    { id: 'intro', label: 'Intro / intermedio', color: '#00FFFF', def: 'manual-skip' },
-    { id: 'outro', label: 'Final / créditos', color: '#0202ED', def: 'manual-skip' },
-    { id: 'preview', label: 'Avance / resumen', color: '#008FD6', def: 'ignore' },
-    { id: 'filler', label: 'Relleno', color: '#7300FF', def: 'ignore' },
-    { id: 'music_offtopic', label: 'Música: sin música', color: '#FF9900', def: 'manual-skip' }
+    { id: 'sponsor', label: VT.t('Patrocinio'), color: '#00D400', def: 'skip-once' },
+    { id: 'selfpromo', label: VT.t('Autopromoción'), color: '#FFFF00', def: 'manual-skip' },
+    { id: 'interaction', label: VT.t('Recordatorio de interacción'), color: '#CC00FF', def: 'manual-skip' },
+    { id: 'poi_highlight', label: VT.t('Momento destacado'), color: '#FF1684', def: 'manual-skip' },
+    { id: 'intro', label: VT.t('Intro / intermedio'), color: '#00FFFF', def: 'manual-skip' },
+    { id: 'outro', label: VT.t('Final / créditos'), color: '#0202ED', def: 'manual-skip' },
+    { id: 'preview', label: VT.t('Avance / resumen'), color: '#008FD6', def: 'ignore' },
+    { id: 'filler', label: VT.t('Relleno'), color: '#7300FF', def: 'ignore' },
+    { id: 'music_offtopic', label: VT.t('Música: sin música'), color: '#FF9900', def: 'manual-skip' }
   ];
 
   /* what SponsorBlock does with each category, by the mode chosen in Ajustes */
@@ -37,7 +37,8 @@
     maxHeight: 1080,              // above 1080 the video is VP9 (YouTube has no H.264 there)
     autoplay: true,
     subtitles: false,
-    subtitleLang: 'es',
+    lang: VT.i18n.DEFAULT_LANG,   // YouTube's language (its hl): titles, search, subtitles, dubbed audio, the menus
+    region: VT.i18n.DEFAULT_REGION, // YouTube's country (its gl): what is popular, the search
     subSize: 'normal',            // small | normal | large | xlarge
     homeTopics: ['Música', 'Videojuegos', 'Noticias', 'Deportes', 'Ciencia'],
     sbEnabled: true,

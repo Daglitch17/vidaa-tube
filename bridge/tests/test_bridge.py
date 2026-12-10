@@ -326,7 +326,7 @@ def test_account_endpoints_and_watch_reports(served):
 def test_live_stream_through_the_bridge(served):
     call, up = served
     info = call("/api/video?id=" + LIVE)
-    assert info["live"] and info["hls"] == "/api/hls/%s.m3u8" % LIVE and not info["dash"]
+    assert info["live"] and info["hls"].startswith("/api/hls/%s.m3u8" % LIVE) and not info["dash"]
     master = call(info["hls"]).decode()
     variant = [l for l in master.splitlines() if l and not l.startswith("#")]
     assert len(variant) == 1 and variant[0].startswith("/hlsp/%s?u=" % LIVE)
@@ -486,3 +486,49 @@ def test_seek_previews(upstream, tmp_path):
     chosen = fresh_yt(upstream).streams("mockVid0003", 1080)
     mock_sb = chosen["reply"]["storyboard"]
     assert mock_sb["count"] == 45 and len(mock_sb["sheets"]) == 2 and mock_sb["width"] == 160
+
+
+def test_language_and_country_per_request(upstream, tmp_path):
+    """Ajustes › Idioma and País: each request asks YouTube in its own language, and the caches keep them apart."""
+    seen = []
+    real = upstream.request
+
+    def spy(method, url, headers=None, body=None, **kw):
+        if body and "youtubei" in url:
+            seen.append(json.loads(body)["context"]["client"])
+        return real(method, url, headers, body, **kw)
+
+    upstream.request = spy
+    bridge = server.Bridge(upstream, str(tmp_path), quiet=True, mock=True)
+    httpd = server.make_server(bridge, "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+    try:
+        def call(path):
+            return json.loads(opener.open(base + path, timeout=30).read())
+        call("/api/search?q=robots&hl=en&gl=US")
+        assert (seen[-1]["hl"], seen[-1]["gl"]) == ("en", "US")
+        n = len(seen)
+        call("/api/search?q=robots&hl=pt-BR&gl=BR")        # not the English answer from the cache
+        assert len(seen) > n and (seen[-1]["hl"], seen[-1]["gl"]) == ("pt-BR", "BR")
+        call("/api/search?q=robots&hl=x;rm&gl=usa")         # not a language: the bridge's own
+        assert (seen[-1]["hl"], seen[-1]["gl"]) == ("es", "MX")
+        info = call("/api/video?id=mockVid0001&hl=fr&gl=FR")
+        assert "hl=fr&gl=FR" in info["dash"] and all("hl=fr" in c["url"] for c in info["captions"])
+    finally:
+        upstream.request = real
+        httpd.shutdown()
+
+
+def test_audio_track_in_the_chosen_language():
+    def audio(track_id, default):             # dubbed tracks share itag 140; their audioTrack tells them apart
+        return parse.parse_format({"itag": 140, "url": "https://x", "mimeType": 'audio/mp4; codecs="mp4a.40.2"',
+                                "bitrate": 128000, "initRange": {"start": "0", "end": "9"},
+                                "indexRange": {"start": "10", "end": "20"},
+                                "audioTrack": {"id": track_id, "displayName": track_id, "audioIsDefault": default}},
+                                  False)
+    fmts = [audio("en.4", True), audio("es-419.3", False), audio("pt-BR.3", False)]
+    track = lambda lang: innertube.pick_adaptive(fmts, 1080, lang=lang)[1]["audioTrackId"]
+    assert track("es-419") == "es-419.3" and track("pt-PT") == "pt-BR.3"
+    assert track("ja") == "en.4" and track("") == "en.4"          # no Japanese track: the original one

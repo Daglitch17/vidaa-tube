@@ -10,12 +10,13 @@ var store = {};
 var ctx = {
   window: {}, console: console, JSON: JSON, Date: Date, Math: Math, Object: Object, Array: Array, String: String,
   setTimeout: function (fn) { return 1; }, clearTimeout: function () {},
+  document: { documentElement: {}, write: function () {} },
   localStorage: { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = v; },
                   removeItem: function (k) { delete store[k]; } }
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-['core/util.js', 'core/settings.js', 'sponsorblock.js'].forEach(function (f) {
+['core/i18n.js', 'core/util.js', 'core/settings.js', 'sponsorblock.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 });
 var VT = ctx.VT;

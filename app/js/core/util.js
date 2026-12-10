@@ -83,20 +83,19 @@
     var t = Date.parse(iso);
     if (!t) return '';
     var s = Math.max(0, (Date.now() - t) / 1000);
-    if (s < 3600) return 'hace ' + Math.max(1, Math.round(s / 60)) + ' min';
-    if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
+    if (s < 3600) return VT.t('hace {n} min', { n: Math.max(1, Math.round(s / 60)) });
+    if (s < 86400) return VT.t('hace {n} h', { n: Math.round(s / 3600) });
     var d = Math.round(s / 86400);
-    if (d < 7) return 'hace ' + d + (d === 1 ? ' día' : ' días');
-    if (d < 31) { var w = Math.round(d / 7); return 'hace ' + w + (w === 1 ? ' semana' : ' semanas'); }
-    if (d < 365) { var mo = Math.round(d / 30); return 'hace ' + mo + (mo === 1 ? ' mes' : ' meses'); }
-    var y = Math.round(d / 365);
-    return 'hace ' + y + (y === 1 ? ' año' : ' años');
+    if (d < 7) return VT.tn('hace {n} día', 'hace {n} días', d);
+    if (d < 31) return VT.tn('hace {n} semana', 'hace {n} semanas', Math.round(d / 7));
+    if (d < 365) return VT.tn('hace {n} mes', 'hace {n} meses', Math.round(d / 30));
+    return VT.tn('hace {n} año', 'hace {n} años', Math.round(d / 365));
   };
 
   u.count = function (n) {
     if (n == null) return '';
-    if (n >= 1e6) return (Math.round(n / 1e5) / 10) + ' M';
-    if (n >= 1e3) return Math.round(n / 1e3) + ' mil';
+    if (n >= 1e6) return VT.t('{n} M', { n: Math.round(n / 1e5) / 10 });
+    if (n >= 1e3) return VT.t('{n} mil', { n: Math.round(n / 1e3) });
     return '' + n;
   };
 
@@ -155,8 +154,8 @@
         var err = (data && data.error) || {};
         reject({ status: xhr.status, kind: err.kind || 'http', message: err.message || ('HTTP ' + xhr.status) });
       };
-      xhr.onerror = function () { if (done) return; done = true; reject({ status: 0, kind: 'network', message: 'Sin conexión' }); };
-      xhr.ontimeout = function () { if (done) return; done = true; reject({ status: 0, kind: 'network', message: 'Tiempo de espera agotado' }); };
+      xhr.onerror = function () { if (done) return; done = true; reject({ status: 0, kind: 'network', message: VT.t('Sin conexión') }); };
+      xhr.ontimeout = function () { if (done) return; done = true; reject({ status: 0, kind: 'network', message: VT.t('Tiempo de espera agotado') }); };
       xhr.send(opts.body == null ? null : opts.body);
     });
   };
@@ -168,29 +167,31 @@
   u.errorText = function (err) {
     err = err || {};
     var msg = String(err.message || '').replace(/^\s+|\s+$/g, '');
-    var human = msg && !TECHNICAL.test(msg) && msg.length < 400;
+    // the bridge writes its sentences in Spanish: in another language they show only when the dictionary has them
+    var human = msg && !TECHNICAL.test(msg) && msg.length < 400 && VT.i18n.has(msg);
+    if (human) msg = VT.t(msg);
     switch (err.kind) {
       case 'network':
-        if (!err.status) return 'Sin conexión con el puente. Revisa que la Raspberry (o tu computadora) siga prendida y en la misma red.';
-        return 'El puente no pudo conectarse con YouTube. Revisa el internet de tu casa.';
+        if (!err.status) return VT.t('Sin conexión con el puente. Revisa que la Raspberry (o tu computadora) siga prendida y en la misma red.');
+        return VT.t('El puente no pudo conectarse con YouTube. Revisa el internet de tu casa.');
       case 'blocked':
-        return human ? msg : 'YouTube está rechazando las peticiones de tu conexión por ahora. Vuelve a intentarlo más tarde.';
+        return human ? msg : VT.t('YouTube está rechazando las peticiones de tu conexión por ahora. Vuelve a intentarlo más tarde.');
       case 'age':
-        return 'Este video tiene restricción de edad: YouTube solo lo muestra a una cuenta que confirmó su edad.';
+        return VT.t('Este video tiene restricción de edad: YouTube solo lo muestra a una cuenta que confirmó su edad.');
       case 'login':
-        return human ? msg : 'Inicia sesión en Ajustes › Cuenta de YouTube.';
+        return human ? msg : VT.t('Inicia sesión en Ajustes › Cuenta de YouTube.');
       case 'auth':
-        return 'YouTube no aceptó la sesión. Vuelve a iniciar sesión en Ajustes › Cuenta de YouTube.';
+        return VT.t('YouTube no aceptó la sesión. Vuelve a iniciar sesión en Ajustes › Cuenta de YouTube.');
       case 'unavailable':
-        return human ? msg : 'No está disponible.';
+        return human ? msg : VT.t('No está disponible.');
       case 'bad':
-        return 'YouTube respondió algo que el puente no esperaba. Si sigue pasando, actualiza VidaaTube.';
+        return VT.t('YouTube respondió algo que el puente no esperaba. Si sigue pasando, actualiza VidaaTube.');
       case 'setup':
-        return human ? msg : 'No hay una fuente de videos.';
+        return human ? msg : VT.t('No hay una fuente de videos.');
     }
-    if (err.status === 404) return 'No se encontró.';
-    if (err.status >= 500) return 'El puente tuvo un problema. Vuelve a intentarlo.';
-    return human ? msg : 'Algo salió mal. Vuelve a intentarlo.';
+    if (err.status === 404) return VT.t('No se encontró.');
+    if (err.status >= 500) return VT.t('El puente tuvo un problema. Vuelve a intentarlo.');
+    return human ? msg : VT.t('Algo salió mal. Vuelve a intentarlo.');
   };
 
   u.loadScript = function (src) {

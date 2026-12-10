@@ -21,7 +21,7 @@
   ui.videoCard = function (item, opts) {
     opts = opts || {};
     var thumb = el('div.thumb', null, [picture(item.thumb)]);
-    if (item.live) thumb.appendChild(el('span.badge.live', { text: 'EN VIVO' }));
+    if (item.live) thumb.appendChild(el('span.badge.live', { text: VT.t('EN VIVO') }));
     else if (item.durationText || item.duration) thumb.appendChild(el('span.badge', { text: item.durationText || u.time(item.duration) }));
     var seen = VT.lib.progress(item.id);
     var d = item.duration || (seen && seen.duration);
@@ -44,10 +44,10 @@
   ui.playlistCard = function (item, opts) {
     opts = opts || {};
     var thumb = el('div.thumb', null, [picture(item.thumb),
-      el('div.pl-side', null, [el('div.n', { text: String(item.count || '').replace(/\s*videos?$/i, '') || '•' }),
+      el('div.pl-side', null, [el('div.n', { text: (String(item.count || '').match(/\d[\d.,\s]*/) || ['•'])[0].trim() }),
         el('div', { html: u.icon('playlist') })])]);
     var card = el('div.card.pl', { 'data-f': true }, [el('div.stack'), thumb, el('div.title', { text: item.title }),
-      el('div.meta', null, [el('div', { text: [item.channel, 'Lista'].filter(function (x) { return x; }).join(' • ') })])]);
+      el('div.meta', null, [el('div', { text: [item.channel, VT.t('Lista')].filter(function (x) { return x; }).join(' • ') })])]);
     card.vtActivate = function () {
       if (opts.onSelect) opts.onSelect(item);
       else VT.app.open('playlist', { id: item.id, item: item });
@@ -111,7 +111,7 @@
         row.items = items;
         u.empty(scroller);
         scroller.scrollLeft = 0;
-        if (!items.length) return row.message(opts.empty || 'Nada por aquí todavía.');
+        if (!items.length) return row.message(opts.empty || VT.t('Nada por aquí todavía.'));
         msg.style.display = 'none';
         scroller.style.display = '';
         items.forEach(function (it) { scroller.appendChild(ui.card(it, opts.card)); });
@@ -221,8 +221,8 @@
   ui.confirm = function (title, text, okLabel, cancelLabel) {
     return new Promise(function (resolve) {
       var answered = false, h;
-      var ok = ui.button(okLabel || 'Sí', function () { answered = true; h.close(); resolve(true); }, true);
-      var no = ui.button(cancelLabel || 'Cancelar', function () { answered = true; h.close(); resolve(false); });
+      var ok = ui.button(okLabel || VT.t('Sí'), function () { answered = true; h.close(); resolve(true); }, true);
+      var no = ui.button(cancelLabel || VT.t('Cancelar'), function () { answered = true; h.close(); resolve(false); });
       no.setAttribute('data-autofocus', '');
       var box = el('div.dialog', null, [el('h2', { text: title }), text ? el('p', { text: text }) : null, el('div', null, [ok, no])]);
       h = ui.overlay(box, { onClose: function () { if (!answered) resolve(false); } });
@@ -231,12 +231,12 @@
 
   /* the side rail of the main screens (YouTube TV's guide): icons, labels while it has the focus */
   var MENU = [
-    { id: 'search', label: 'Buscar', icon: 'search' },
-    { id: 'home', label: 'Inicio', icon: 'home' },
-    { id: 'follows', label: 'Siguiendo', icon: 'subs' },
-    { id: 'library', label: 'Biblioteca', icon: 'library' },
-    { id: 'history', label: 'Historial', icon: 'history' },
-    { id: 'settings', label: 'Ajustes', icon: 'settings', bottom: true }
+    { id: 'search', label: VT.t('Buscar'), icon: 'search' },
+    { id: 'home', label: VT.t('Inicio'), icon: 'home' },
+    { id: 'follows', label: VT.t('Siguiendo'), icon: 'subs' },
+    { id: 'library', label: VT.t('Biblioteca'), icon: 'library' },
+    { id: 'history', label: VT.t('Historial'), icon: 'history' },
+    { id: 'settings', label: VT.t('Ajustes'), icon: 'settings', bottom: true }
   ];
   ui.sidebar = function (active) {
     var root = el('nav.rail', { 'data-group': true, 'data-group-fixed': true, 'data-zone': 'side' }, [

@@ -14,13 +14,13 @@
 
     var back = el('div.btn.top-back', { 'data-f': true, html: u.icon('back') });
     back.firstChild.style.cssText = 'display:inline-block;vertical-align:middle;margin:-.4rem 1rem 0 -.8rem';
-    back.appendChild(document.createTextNode('Volver'));
+    back.appendChild(document.createTextNode(VT.t('Volver')));
     back.vtActivate = function () { VT.app.back(); };
     var cover = el('div.pl-cover', null, [VT.ui.picture(info.thumb)]);
-    var title = el('h1', { text: info.title || 'Lista' });
+    var title = el('h1', { text: info.title || VT.t('Lista') });
     var sub = el('div.sub');
-    var playAll = el('div.btn.primary', { 'data-f': true, html: u.icon('play') + '<span>Reproducir todo</span>' });
-    var shuffle = el('div.btn', { 'data-f': true, html: u.icon('shuffle') + '<span>Aleatorio</span>' });
+    var playAll = el('div.btn.primary', { 'data-f': true, html: u.icon('play') + '<span>' + u.esc(VT.t('Reproducir todo')) + '</span>' });
+    var shuffle = el('div.btn', { 'data-f': true, html: u.icon('shuffle') + '<span>' + u.esc(VT.t('Aleatorio')) + '</span>' });
     var save = el('div.btn', { 'data-f': true });
     var head = el('div.ch-head.pl-head', null, [cover, el('div.info', null, [title, sub, el('div', null, [playAll, shuffle, save])])]);
     var grid = VT.ui.grid({ card: { onSelect: function (v) { play(indexOf(v.id), false); } },
@@ -34,11 +34,11 @@
     }
     function drawSave() {
       var on = VT.lib.isSaved(id);
-      save.innerHTML = u.esc(on ? '✓ Guardada en esta TV' : 'Guardar en esta TV');
+      save.innerHTML = u.esc(on ? '✓ ' + VT.t('Guardada en esta TV') : VT.t('Guardar en esta TV'));
     }
     save.vtActivate = function () {
-      if (VT.lib.isSaved(id)) { VT.lib.unsaveList(id); VT.ui.toast('Quitada de tu biblioteca'); }
-      else { VT.lib.saveList(info); VT.ui.toast('Guardada en <b>Biblioteca</b>'); }
+      if (VT.lib.isSaved(id)) { VT.lib.unsaveList(id); VT.ui.toast(VT.t('Quitada de tu biblioteca')); }
+      else { VT.lib.saveList(info); VT.ui.toast(VT.t('Guardada en <b>Biblioteca</b>')); }
       drawSave();
     };
     drawSub();
@@ -50,7 +50,7 @@
     }
 
     function play(index, shuffled) {
-      if (!videos.length) { VT.ui.toast('La lista todavía está cargando'); return; }
+      if (!videos.length) { VT.ui.toast(VT.t('La lista todavía está cargando')); return; }
       var list = videos.slice();
       if (shuffled) {
         for (var i = list.length - 1; i > 0; i--) {
@@ -84,17 +84,17 @@
         info.channel = pl.channel || info.channel;
         info.count = pl.count || info.count;
         if (!info.thumb && p.items[0]) info.thumb = p.items[0].thumb;
-        title.textContent = info.title || 'Lista';
+        title.textContent = info.title || VT.t('Lista');
         drawSub();
         if (p.items[0] && !cover.firstChild.getAttribute('src')) { u.empty(cover); cover.appendChild(VT.ui.picture(p.items[0].thumb)); }
         if (VT.lib.isSaved(id)) VT.lib.saveList(info);   // keep its name and picture current
-        if (!p.items.length) status.appendChild(el('div.empty', { text: 'Esta lista está vacía o es privada.' }));
+        if (!p.items.length) status.appendChild(el('div.empty', { text: VT.t('Esta lista está vacía o es privada.') }));
         take(p);
       }, function (err) {
         if (!alive) return;
         loading = false;
         u.empty(status);
-        status.appendChild(el('div.empty', { text: 'No se pudo abrir la lista. ' + u.errorText(err) }));
+        status.appendChild(el('div.empty', { text: VT.t('No se pudo abrir la lista.') + ' ' + u.errorText(err) }));
       });
     }
 
