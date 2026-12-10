@@ -11,6 +11,7 @@
     var s = VT.ui.mainScreen('home', 'top');
     var page = s.page, side = s.side;
     var alive = true;
+    var waiting = false;                     // showing "no source" while the bridge may still be starting
     var presses = VT.app.presses;
 
     // until the viewer presses a key, the focus goes to the first card of the topmost shelf that has arrived
@@ -30,13 +31,37 @@
       }
       actions.push({ label: 'Reintentar', fn: function () { VT.app.restart(); } });
       actions.push({ label: 'Ajustes', fn: function () { VT.app.go('settings'); } });
-      var text = VT.api.hosted() && !bridge
-        ? 'Esta copia de VidaaTube está en internet. Para los videos necesita el puente de tu computadora: abre la ' +
-          'dirección que muestra el puente (http://…:8787) o escríbela en Ajustes › Dirección del puente. También ' +
-          'puedes usar una instancia de Invidious.'
+      var saved = VT.settings.get('bridgeUrl');
+      var text = VT.api.hosted() && !bridge && !saved
+        ? 'Esta copia de VidaaTube está en internet. Para los videos necesita tu puente con https (bridge/https.sh en ' +
+          'la Raspberry): ábrela desde https://TU-SUBDOMINIO.duckdns.org:8787/github, o escribe esa dirección en ' +
+          'Ajustes › Dirección del puente.'
         : (VT.api.error ? VT.api.error + '. ' : '') +
-          'Abre la app desde el puente (python bridge/vidaatube.py en tu computadora) o configura una instancia de Invidious en Ajustes.';
-      page.appendChild(VT.ui.message('No hay una fuente de videos', text, actions));
+          'Si acabas de prender el puente (la Raspberry o tu computadora), espera: VidaaTube se conecta sola en cuanto ' +
+          'responda.';
+      var box = VT.ui.message('No hay una fuente de videos', text, actions);
+      page.appendChild(box);
+      waiting = true;
+      if (saved || !VT.api.hosted() || bridge) waitForBridge();
+    }
+
+    /* the bridge may still be starting (a Raspberry takes about a minute): keep asking, and come in by itself */
+    function waitForBridge() {
+      var tries = 0;
+      function again() {
+        setTimeout(function () {
+          if (!alive || VT.api.ready()) return;
+          tries++;
+          VT.api.init().then(function (backend) {
+            if (!alive) return;
+            if (!backend) { again(); return; }
+            VT.log.info('el puente ya respondió: entrando');
+            // on the home screen it comes in at once; elsewhere (Ajustes) the next visit to the home screen does
+            if (page.offsetParent !== null) VT.app.restart();
+          });
+        }, tries < 36 ? 5000 : 30000);       // every 5 s for 3 minutes, then every 30 s
+      }
+      again();
     }
 
     function continueRow() {
@@ -152,6 +177,7 @@
     return {
       el: s.root,
       onShow: function (first) {
+        if (!first && waiting && VT.api.ready()) { VT.app.restart(); return; }   // the bridge came while away
         if (first) build();
         VT.nav.restore();
         if (first) side.vtClose();   // the rail waits closed until the first shelf arrives

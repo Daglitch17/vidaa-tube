@@ -88,6 +88,28 @@ try:
         page.wait_for_timeout(5000)
         t = page.evaluate("document.querySelector('video') ? document.querySelector('video').currentTime : -1")
         check(t > 1, "el video se reproduce a través del puente en https (%.1f s)" % t)
+
+        # the TV is on before the Raspberry: the app waits and comes in by itself when the bridge answers
+        late_port = free_port()
+        late = "https://localhost:%d" % late_port
+        page.goto(PAGES + "/?bridge=" + late)
+        page.wait_for_timeout(3000)
+        check("se conecta sola" in page.evaluate("document.body.innerText"), "sin puente, dice que se conectará sola")
+        page.screenshot(path=os.path.join(OUT, "https-esperando.png"))
+        second = subprocess.Popen([sys.executable, os.path.join(ROOT, "bridge", "vidaatube.py"), "--mock", "--port",
+                                   str(late_port), "--certificado", CERT, "--clave", KEY, "--quiet"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            cards = 0
+            for _ in range(30):
+                page.wait_for_timeout(1000)
+                cards = page.evaluate("document.querySelectorAll('.card').length")
+                if cards > 5:
+                    break
+            check(cards > 5, "al prender el puente, la app entra sola (%d videos)" % cards)
+        finally:
+            second.terminate()
+            second.wait(timeout=10)
         check(not errors, "sin errores de JavaScript %s" % errors[:2])
         browser.close()
 finally:
