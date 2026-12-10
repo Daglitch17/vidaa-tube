@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.5.1';
+  var VERSION = '0.6.0';
 
   S.on('change', function (key, value) {
     if (key === 'homeTopicsText') {

@@ -10,6 +10,7 @@ Sirve la app de la TV, le pide a YouTube los videos y le pasa a la TV el video s
 
 import argparse
 import os
+import ssl
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +39,10 @@ def main(argv=None):
     parser.add_argument("--cookies", default="", help="archivo cookies.txt de YouTube para yt-dlp")
     parser.add_argument("--mock", action="store_true", help="modo demo sin internet (datos y videos de prueba)")
     parser.add_argument("--quiet", action="store_true", help="no imprimir registros")
+    parser.add_argument("--certificado", default="", help="certificado para https (ver bridge/https.sh)")
+    parser.add_argument("--clave", default="", help="la clave privada del certificado")
+    parser.add_argument("--pagina", default="", help="la copia de la app en internet a la que lleva /github "
+                        "(por defecto %s)" % server.GITHUB_COPY)
     parser.add_argument("--inyectar", nargs="?", const="buscar", default="", metavar="IP_TV",
                         help="además, quitarle los anuncios a la app oficial de YouTube de la TV (ver bridge/inyector.py)")
     args = parser.parse_args(argv)
@@ -54,18 +59,29 @@ def main(argv=None):
                            ytdlp_mode={"siempre": "always", "no": "never"}.get(args.ytdlp, "auto"),
                            cookies_file=args.cookies, cookies_browser=args.browser)
     try:
-        httpd = server.make_server(bridge, args.host, args.port)
+        httpd = server.make_server(bridge, args.host, args.port, args.certificado, args.clave)
+    except (ssl.SSLError, FileNotFoundError) as err:
+        print("No pude usar el certificado (%s): %s" % (args.certificado, err))
+        return 1
     except OSError as err:
         print("No pude abrir el puerto %d: %s" % (args.port, err))
         print("¿Ya está corriendo el puente? Prueba con otro puerto: --port 8788")
         return 1
+    bridge.github_copy = args.pagina
     ip = server.lan_ip()
-    bridge.lan_url = "http://%s:%d" % (ip, args.port)
+    if httpd.tls:
+        names = httpd.tls.names()
+        bridge.lan_url = "https://%s:%d" % (names[0] if names else ip, args.port)
+    else:
+        bridge.lan_url = "http://%s:%d" % (ip, args.port)
     print("")
     print("  VidaaTube — puente %s%s" % (server.VERSION, "  (modo demo)" if args.mock else ""))
     print("  ---------------------------------------------")
     print("  En el navegador de la TV abre:   %s" % bridge.lan_url)
-    print("  En esta computadora:             http://localhost:%d" % args.port)
+    if httpd.tls:
+        print("  Desde GitHub, en la TV abre:     %s/github" % bridge.lan_url)
+    else:
+        print("  En esta computadora:             http://localhost:%d" % args.port)
     print("  Registros de la TV:              %s" % (bridge.log_file or "-"))
     if not args.mock:
         info = bridge.yt.ytdlp.describe()

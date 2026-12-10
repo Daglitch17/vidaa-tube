@@ -223,6 +223,6 @@
     });
   }
 
-  VT.log.info('VidaaTube 0.5.1', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  VT.log.info('VidaaTube 0.6.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

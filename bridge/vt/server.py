@@ -1,7 +1,8 @@
 """The bridge's HTTP server: the TV app's files, a small JSON API, the video bytes and the TV's logs.
 
 Everything answers with Access-Control-Allow-Origin: * so a copy of the app served elsewhere (a GitHub Pages
-build, a laptop's browser during development) can use the bridge too.
+build, a laptop's browser during development) can use the bridge too. A copy on https can only use a bridge on
+https: with a certificate (--certificado/--clave, see bridge/https.sh) the bridge speaks https on its port.
 """
 
 import json
@@ -11,6 +12,7 @@ import posixpath
 import re
 import sys
 import socket
+import ssl
 import threading
 import time
 import urllib.parse
@@ -23,7 +25,8 @@ from .account import Account
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
+GITHUB_COPY = "https://daglitch17.github.io/vidaa-tube/"   # /github on the bridge sends the TV there
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -92,6 +95,7 @@ class Bridge(object):
         self.feed_pool = ThreadPoolExecutor(max_workers=2)
         self.started = time.time()
         self.lan_url = ""
+        self.github_copy = ""                    # '' = GITHUB_COPY
         self.log_file = None
         if log_dir:
             os.makedirs(log_dir, exist_ok=True)
@@ -141,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Range")
         self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
         self.send_header("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
+        # a page on the internet (GitHub Pages) asking a device at home: newer Chromium checks this first
+        self.send_header("Access-Control-Allow-Private-Network", "true")
 
     def _send(self, status, body, content_type, extra=None):
         data = body.encode("utf-8") if isinstance(body, str) else body
@@ -216,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.hls_proxy(path, query)
             if path.startswith("/api/"):
                 return self.api(path, query)
+            if path in ("/github", "/github/"):
+                return self.to_github()
             return self.static(path)
         except YTError as err:
             self.bridge.log("%s -> %s: %s" % (path, err.kind, err.message))
@@ -229,6 +237,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+    def to_github(self):
+        """https://<bridge>/github: the copy of the app on GitHub, already set to use this bridge (short to type)."""
+        scheme = "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
+        host = self.headers.get("Host") or "%s:%d" % (lan_ip(), self.server.server_address[1])
+        target = (self.bridge.github_copy or GITHUB_COPY) + "?bridge=" + urllib.parse.quote("%s://%s" % (scheme, host), safe=":/")
+        self.send_response(302)
+        self._cors()
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     # -- API -----------------------------------------------------------------------------------------------------
 
     def api(self, path, query):
@@ -236,6 +255,7 @@ class Handler(BaseHTTPRequestHandler):
         yt = b.yt
         if path == "/api/status":
             return self._json({"name": "VidaaTube", "bridge": True, "version": VERSION, "mock": b.mock,
+                               "https": isinstance(self.connection, ssl.SSLSocket),
                                "lan": b.lan_url, "hl": yt.hl, "gl": yt.gl, "uptime": int(time.time() - b.started),
                                "adsBlocked": yt.stats.as_dict(), "invidious": yt.invidious,
                                "ytdlp": yt.ytdlp.describe() if yt.ytdlp else {"available": False}})
@@ -601,11 +621,65 @@ class Handler(BaseHTTPRequestHandler):
 
 # The TV closes connections whenever it likes: an idle keep-alive connection, a video segment it no longer wants
 # (a seek, another quality), the app closed. That is normal, not an error worth a traceback in the terminal.
-GONE = (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError)
+GONE = (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError, ssl.SSLError, socket.timeout)
+
+
+class TLS(object):
+    """The certificate for https, read again when its files change (Let's Encrypt renews it every few weeks)."""
+
+    def __init__(self, cert, key):
+        self.cert, self.key = cert, key
+        self.lock = threading.Lock()
+        self.stamp = None
+        self.ctx = None
+        self.checked = 0
+        self.context()                      # a bad certificate stops the bridge at start, with its error
+
+    def _stamp(self):
+        return tuple(os.path.getmtime(f) for f in (self.cert, self.key))
+
+    def context(self):
+        with self.lock:
+            now = time.time()
+            if self.ctx is not None and now - self.checked < 60:
+                return self.ctx
+            self.checked = now
+            try:
+                stamp = self._stamp()
+            except OSError:
+                return self.ctx
+            if stamp != self.stamp:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(self.cert, self.key)
+                self.ctx, self.stamp = ctx, stamp
+            return self.ctx
+
+    def names(self):
+        """The names the certificate is for (to show the right address)."""
+        try:
+            info = ssl._ssl._test_decode_cert(self.cert)        # stdlib, no extra package
+            return [v for k, v in info.get("subjectAltName", ()) if k == "DNS"]
+        except Exception:
+            return []
 
 
 class BridgeServer(ThreadingHTTPServer):
     daemon_threads = True
+    tls = None
+
+    def get_request(self):
+        sock, addr = ThreadingHTTPServer.get_request(self)
+        if self.tls is not None:
+            # the handshake happens in the request's own thread (finish_request), never in the accepting one
+            sock = self.tls.context().wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+        return sock, addr
+
+    def finish_request(self, request, client_address):
+        if isinstance(request, ssl.SSLSocket):
+            request.settimeout(20)
+            request.do_handshake()
+            request.settimeout(None)
+        ThreadingHTTPServer.finish_request(self, request, client_address)
 
     def handle_error(self, request, client_address):
         if isinstance(sys.exc_info()[1], GONE):
@@ -613,6 +687,9 @@ class BridgeServer(ThreadingHTTPServer):
         ThreadingHTTPServer.handle_error(self, request, client_address)
 
 
-def make_server(bridge, host="0.0.0.0", port=8787):
+def make_server(bridge, host="0.0.0.0", port=8787, cert="", key=""):
     handler = type("BoundHandler", (Handler,), {"bridge": bridge})
-    return BridgeServer((host, port), handler)
+    httpd = BridgeServer((host, port), handler)
+    if cert:
+        httpd.tls = TLS(cert, key or cert)
+    return httpd

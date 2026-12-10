@@ -74,12 +74,14 @@ fi
 printf '%s' "$SERVICE" > "$UNIT"
 systemctl daemon-reload
 systemctl enable --now vidaatube
-sleep 3
-IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+START="$(date '+%Y-%m-%d %H:%M:%S')"
+systemctl restart vidaatube                 # when it was already running: take the new options
+sleep 4
 echo
 if systemctl is-active --quiet vidaatube; then
   echo "Listo: el puente corre solo, también después de reiniciar."
-  echo "En el navegador de la TV abre:  http://${IP:-IP-de-la-raspberry}:8787"
+  # the bridge itself prints where to open it (http, or https with the certificate's name)
+  journalctl -u vidaatube --since "$START" --no-pager -o cat 2>/dev/null | grep -E "En el navegador|Desde GitHub|yt-dlp:" || true
   echo "Ver qué hace:   journalctl -u vidaatube -f"
   echo "Reiniciarlo:    sudo systemctl restart vidaatube"
 else

@@ -29,6 +29,18 @@ sudo bash vidaa-tube/bridge/servicio.sh
 El último paso deja el puente corriendo siempre, también después de reiniciar, y muestra la dirección que se abre en
 la TV. Para actualizar: `cd ~/vidaa-tube && git pull && sudo systemctl restart vidaatube`.
 
+### La app desde GitHub y la Raspberry solo para los videos
+
+La copia de GitHub (https) solo puede hablar con un puente en https. Crea un subdominio gratis en
+[duckdns.org](https://www.duckdns.org) y, en la Raspberry:
+
+```
+bash ~/vidaa-tube/bridge/https.sh TU-SUBDOMINIO TU-TOKEN
+```
+
+El subdominio apunta a la Raspberry dentro de tu casa y el certificado de Let's Encrypt se renueva solo. En la TV
+abre `https://TU-SUBDOMINIO.duckdns.org:8787/github`: lleva a la app de GitHub ya conectada a tu puente.
+
 ## Funciones
 
 - Sin anuncios y con SponsorBlock.
