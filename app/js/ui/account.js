@@ -1,5 +1,5 @@
 /* VidaaTube — signing in to YouTube with a code, as YouTube's TV app does: the TV shows a code, you type it at
-   youtube.com/activate on your phone. The bridge keeps the session on your computer, never on the TV. */
+   youtube.com/activate on your phone. The bridge keeps the session (on the Raspberry), never the TV. */
 (function () {
   'use strict';
   var VT = window.VT;

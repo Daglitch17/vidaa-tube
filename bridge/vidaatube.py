@@ -81,7 +81,7 @@ def main(argv=None):
     if not args.mock:
         info = bridge.yt.ytdlp.describe()
         if not info["available"]:
-            print("  yt-dlp:                          no instalado (recomendado: sudo pacman -S yt-dlp yt-dlp-ejs deno)")
+            print("  yt-dlp:                          no instalado (recomendado: pip install -U \"yt-dlp[default]\" deno)")
         else:
             print("  yt-dlp:                          %s%s%s" % (
                 info["version"], ", JavaScript: " + "/".join(info["js"]) if info["js"] else ", sin Deno ni Node (instala deno)",

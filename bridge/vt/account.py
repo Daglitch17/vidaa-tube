@@ -1,7 +1,7 @@
 """Signing in to YouTube with a code, as YouTube's TV app does (OAuth device flow), after Playtube's Auth/Account.
 
-The TV shows a code; you type it at youtube.com/activate on your phone. The refresh token is kept on this computer
-(cuenta.json, readable only by you), never on the TV; the access token stays in memory and is renewed when it
+The TV shows a code; you type it at youtube.com/activate on your phone. The refresh token is kept by the bridge
+(cuenta.json on the Raspberry, readable only by its user), never on the TV; the access token stays in memory and is renewed when it
 expires or YouTube refuses it.
 """
 

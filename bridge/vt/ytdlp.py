@@ -3,7 +3,7 @@ you're not a bot" (or only gives them the 360p file).
 
 yt-dlp keeps up with YouTube's changes (its signature and "n" challenges are solved with a JavaScript runtime such
 as Deno) and can use your browser's cookies, which YouTube trusts far more than a bare client. It is optional:
-the bridge uses it only if it is installed (on CachyOS / Arch: sudo pacman -S yt-dlp yt-dlp-ejs deno).
+the bridge uses it only if it is installed (on the Raspberry: ~/vidaatube-env/bin/pip install -U "yt-dlp[default]" deno).
 
 Its formats become the same "chosen" streams the bridge's own clients give: DASH (separate H.264 video sizes and
 an AAC audio, their index ranges read from the first bytes of each file), the 360p file, or HLS.
@@ -22,7 +22,7 @@ from .net import NetworkError
 try:  # optional
     import yt_dlp
     from yt_dlp.utils import DownloadError
-except ImportError:  # pragma: no cover - depends on the computer
+except ImportError:  # pragma: no cover - depends on what is installed
     yt_dlp = None
     DownloadError = Exception
 

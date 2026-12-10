@@ -522,13 +522,14 @@ class InnerTube(object):
                 "internet. El bloqueo viene de YouTube y se quita solo, casi siempre en unas horas; iniciar sesión "
                 "en VidaaTube no lo quita, y mientras dure el puente le pregunta menos a YouTube.")
         if self.ytdlp is None or not ytdlp.available():
-            return text + (" Para seguir viendo videos mientras tanto, instala yt-dlp en tu computadora (en CachyOS: "
-                           "sudo pacman -S yt-dlp yt-dlp-ejs deno) y vuelve a abrir el puente.")
+            return text + (" Para seguir viendo videos mientras tanto, instala yt-dlp en el puente (en la Raspberry: "
+                           "~/vidaatube-env/bin/pip install -U \"yt-dlp[default]\" deno) y reinícialo.")
         if self.ytdlp_mode == "never":
             return text + " Abre el puente sin --yt-dlp no para que pruebe con yt-dlp."
         if not (self.ytdlp.cookies_file or self.ytdlp.cookies_browser):
-            return text + (" yt-dlp también fue rechazado: abre el puente con --cookies-navegador firefox para que "
-                           "use tu sesión de YouTube de Firefox.")
+            return text + (" yt-dlp también fue rechazado: si sigue pasando, dale al puente tu sesión de YouTube con "
+                           "--cookies cookies.txt (exportado de tu navegador) o, en una computadora, "
+                           "--cookies-navegador firefox.")
         return text + " yt-dlp también fue rechazado, aun con tu sesión del navegador: vuelve a intentarlo más tarde."
 
     def stream_format(self, video_id, itag):

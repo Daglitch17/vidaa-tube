@@ -1,7 +1,7 @@
 """The bridge's HTTP server: the TV app's files, a small JSON API, the video bytes and the TV's logs.
 
 Everything answers with Access-Control-Allow-Origin: * so a copy of the app served elsewhere (a GitHub Pages
-build, a laptop's browser during development) can use the bridge too. A copy on https can only use a bridge on
+build, a computer's browser during development) can use the bridge too. A copy on https can only use a bridge on
 https: with a certificate (--certificado/--clave, see bridge/https.sh) the bridge speaks https on its port.
 """
 
