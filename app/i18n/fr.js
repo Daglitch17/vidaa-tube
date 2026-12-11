@@ -339,5 +339,22 @@ window.VT.i18n.add({
   "en vivo (HLS)": "direct (HLS)",
   "HLS (nativo)": "HLS (natif)",
   "progresivo (respaldo)": "progressif (secours)",
-  "progresivo": "progressif"
+  "progresivo": "progressif",
+  "Principal": "Principal",
+  "Desde el celular": "Depuis le téléphone",
+  "Mandar videos desde el celular": "Envoyer des vidéos depuis le téléphone",
+  "Escanea el código con la cámara del celular (en el mismo Wi-Fi), pega un link de YouTube o escribe qué buscar, y se abre aquí.": "Scannez le code avec l'appareil photo du téléphone (sur le même Wi-Fi), collez un lien YouTube ou tapez ce que vous cherchez, et cela s'ouvre ici.",
+  "En Android, instala la página desde el menú del navegador: aparecerá en <b>Compartir</b> de la app de YouTube.": "Sur Android, installez la page depuis le menu du navigateur : elle apparaîtra dans <b>Partager</b> de l'appli YouTube.",
+  "Nombre del perfil": "Nom du profil",
+  "Tendrá su propio historial, canales, ajustes y cuenta de YouTube": "Il aura son propre historique, ses chaînes, ses paramètres et son compte YouTube",
+  "Agregar": "Ajouter",
+  "¿Quién está viendo?": "Qui regarde ?",
+  "¿Borrar el perfil {name}?": "Supprimer le profil {name} ?",
+  "Se borran su historial, sus canales, sus listas y sus ajustes de esta TV, y se cierra su cuenta de YouTube.": "Son historique, ses chaînes, ses playlists et ses paramètres sont effacés de cette TV, et son compte YouTube est déconnecté.",
+  "Perfil": "Profil",
+  "Cada perfil tiene su historial, sus canales, sus ajustes y su cuenta de YouTube": "Chaque profil a son historique, ses chaînes, ses paramètres et son compte YouTube",
+  "Agregar un perfil": "Ajouter un profil",
+  "Cambiar el nombre": "Renommer",
+  "Borrar este perfil": "Supprimer ce profil",
+  "Pega un link de YouTube o busca desde tu celular, sin escribir con el control": "Collez un lien YouTube ou cherchez depuis le téléphone, sans taper avec la télécommande"
 });

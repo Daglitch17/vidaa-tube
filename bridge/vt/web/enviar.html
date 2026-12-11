@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>VidaaTube: mandar a la TV</title>
+  <link rel="manifest" href="/enviar.webmanifest">
+  <link rel="icon" href="/img/icono.png">
+  <link rel="apple-touch-icon" href="/img/icono.png">
+  <style>
+    @font-face { font-family: "VT Roboto"; font-weight: 400; src: url("/fonts/roboto-400.woff2") format("woff2"); }
+    @font-face { font-family: "VT Roboto"; font-weight: 500; src: url("/fonts/roboto-500.woff2") format("woff2"); }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; min-height: 100vh; background: #0f0f0f; color: #f1f1f1;
+      font: 16px/1.45 "VT Roboto", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+      padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+    }
+    main { max-width: 520px; margin: 0 auto; }
+    header { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+    header img { width: 34px; height: 34px; }
+    header b { font-size: 20px; font-weight: 500; letter-spacing: .2px; }
+    h1 { font-size: 26px; font-weight: 500; margin: 0 0 6px; }
+    .lead { color: #aaa; margin: 0 0 20px; }
+    textarea {
+      display: block; width: 100%; min-height: 92px; resize: vertical; padding: 14px 16px;
+      background: #1f1f1f; color: inherit; border: 1px solid #3a3a3a; border-radius: 14px;
+      font: inherit; font-size: 17px; outline: none;
+    }
+    textarea:focus { border-color: #ff3b47; }
+    .buttons { display: flex; gap: 10px; margin-top: 12px; }
+    button {
+      font: inherit; font-weight: 500; border: 0; border-radius: 999px; padding: 14px 20px; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .send { flex: 1; background: #ff3b47; color: #fff; font-size: 17px; }
+    .send:disabled { opacity: .55; }
+    .paste { background: #2a2a2a; color: #f1f1f1; }
+    #status { min-height: 48px; margin: 16px 2px 0; font-size: 15px; }
+    #status.ok { color: #7ee2a0; }
+    #status.warn { color: #ffd166; }
+    #status.err { color: #ff8a8a; }
+    h2 { font-size: 14px; font-weight: 500; color: #aaa; text-transform: uppercase; letter-spacing: .8px; margin: 26px 0 8px; }
+    #recent { list-style: none; margin: 0; padding: 0; }
+    #recent li button {
+      width: 100%; text-align: left; background: #1a1a1a; color: #ddd; border-radius: 12px; padding: 12px 14px;
+      margin-bottom: 8px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .tips { color: #999; font-size: 14px; margin-top: 30px; border-top: 1px solid #262626; padding-top: 16px; }
+    .tips p { margin: 0 0 10px; }
+    .tips b { color: #ccc; font-weight: 500; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <header><img src="/img/logo.png" alt=""><b>VidaaTube</b></header>
+  <h1 data-t="title">Mandar a la TV</h1>
+  <p class="lead" data-t="lead">Pega un link de YouTube o escribe qué buscar.</p>
+  <textarea id="text" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+  <div class="buttons">
+    <button class="paste" id="paste" type="button" hidden data-t="paste">Pegar</button>
+    <button class="send" id="send" type="button" data-t="send">Mandar a la TV</button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="recent-box" hidden>
+    <h2 data-t="recent">Lo último que mandaste</h2>
+    <ul id="recent"></ul>
+  </div>
+  <div class="tips">
+    <p id="tip-android" hidden data-t="android"></p>
+    <p id="tip-ios" hidden data-t="ios"></p>
+    <p data-t="network"></p>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var WORDS = {
+    es: {
+      title: 'Mandar a la TV', lead: 'Pega un link de YouTube o escribe qué buscar.',
+      placeholder: 'https://youtu.be/… o «música para programar»', paste: 'Pegar', send: 'Mandar a la TV',
+      recent: 'Lo último que mandaste', sending: 'Mandando…',
+      video: 'Listo: se reproduce en la TV.', playlist: 'Listo: la lista se abre en la TV.',
+      channel: 'Listo: el canal se abre en la TV.', search: 'Listo: la TV busca «{q}».',
+      noTv: 'Lo recibió el puente, pero ninguna TV tiene VidaaTube abierta. Ábrela y vuelve a mandarlo.',
+      empty: 'Pega un link o escribe algo primero.', failed: 'No se pudo mandar: {e}',
+      offline: 'No se pudo hablar con el puente. ¿Estás en el mismo Wi-Fi que la Raspberry?',
+      noClip: 'El navegador no dejó leer lo copiado: mantén el dedo en el cuadro y elige Pegar.',
+      android: '<b>Android:</b> en el menú ⋮ del navegador elige <b>Instalar app</b> (o Agregar a la pantalla de ' +
+               'inicio). Después, en YouTube toca <b>Compartir › VidaaTube</b> y el video se abre en la TV.',
+      ios: '<b>iPhone:</b> en YouTube toca <b>Compartir › Copiar vínculo</b> y pégalo aquí. Con Compartir › ' +
+           'Agregar a inicio, esta página queda como app.',
+      network: 'Funciona con el celular en el mismo Wi-Fi que la TV y la Raspberry.'
+    },
+    en: {
+      title: 'Send to the TV', lead: 'Paste a YouTube link or type what to search for.',
+      placeholder: 'https://youtu.be/… or “music for coding”', paste: 'Paste', send: 'Send to the TV',
+      recent: 'Recently sent', sending: 'Sending…',
+      video: 'Done: it plays on the TV.', playlist: 'Done: the playlist opens on the TV.',
+      channel: 'Done: the channel opens on the TV.', search: 'Done: the TV searches “{q}”.',
+      noTv: 'The bridge got it, but no TV has VidaaTube open. Open it and send it again.',
+      empty: 'Paste a link or type something first.', failed: 'Couldn\'t send it: {e}',
+      offline: 'Couldn\'t reach the bridge. Are you on the same Wi-Fi as the Raspberry?',
+      noClip: 'The browser didn\'t allow reading the clipboard: long-press the box and choose Paste.',
+      android: '<b>Android:</b> in the browser\'s ⋮ menu choose <b>Install app</b> (or Add to Home screen). Then, ' +
+               'in YouTube tap <b>Share › VidaaTube</b> and the video opens on the TV.',
+      ios: '<b>iPhone:</b> in YouTube tap <b>Share › Copy link</b> and paste it here. With Share › Add to Home ' +
+           'Screen, this page stays as an app.',
+      network: 'Works with the phone on the same Wi-Fi as the TV and the Raspberry.'
+    }
+  };
+  var lang = /^es\b/i.test(navigator.language || '') ? 'es' : 'en';
+  var W = WORDS[lang];
+  document.documentElement.lang = lang;
+  [].forEach.call(document.querySelectorAll('[data-t]'), function (n) {
+    var w = W[n.getAttribute('data-t')];
+    if (w) n.innerHTML = w;
+  });
+  document.title = 'VidaaTube: ' + W.title.toLowerCase();
+
+  var text = document.getElementById('text');
+  var send = document.getElementById('send');
+  var paste = document.getElementById('paste');
+  var status = document.getElementById('status');
+  text.placeholder = W.placeholder;
+
+  var ua = navigator.userAgent || '';
+  document.getElementById(/iPhone|iPad|iPod/.test(ua) ? 'tip-ios' : 'tip-android').hidden = false;
+
+  function say(msg, kind) { status.textContent = msg; status.className = kind || ''; }
+
+  /* the last ones sent, to send again with one tap */
+  var RECENT = 'vt.enviar.recent';
+  function recent() { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (e) { return []; } }
+  function remember(value) {
+    var list = recent().filter(function (x) { return x !== value; });
+    list.unshift(value);
+    try { localStorage.setItem(RECENT, JSON.stringify(list.slice(0, 5))); } catch (e) { /* private mode */ }
+    drawRecent();
+  }
+  function drawRecent() {
+    var list = recent(), ul = document.getElementById('recent');
+    ul.innerHTML = '';
+    list.forEach(function (value) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = value;
+      b.onclick = function () { text.value = value; go(); };
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    document.getElementById('recent-box').hidden = !list.length;
+  }
+
+  function go() {
+    var value = text.value.trim();
+    if (!value) { say(W.empty, 'warn'); text.focus(); return; }
+    send.disabled = true;
+    say(W.sending);
+    fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                         body: JSON.stringify({ text: value }) })
+      .then(function (r) { return r.json().then(function (doc) { return { ok: r.ok, doc: doc }; }); })
+      .then(function (res) {
+        send.disabled = false;
+        if (!res.ok) { say(W.failed.replace('{e}', (res.doc.error && res.doc.error.message) || '?'), 'err'); return; }
+        remember(value);
+        if (!res.doc.tvs) { say(W.noTv, 'warn'); return; }
+        var item = res.doc.item || {};
+        say((W[item.kind] || W.video).replace('{q}', item.q || ''), 'ok');
+        text.value = '';
+      })
+      .catch(function () { send.disabled = false; say(W.offline, 'err'); });
+  }
+
+  send.onclick = go;
+  text.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); }
+  });
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    paste.hidden = false;
+    paste.onclick = function () {
+      navigator.clipboard.readText().then(function (clip) {
+        if (clip) { text.value = clip.trim(); go(); }
+      }, function () { say(W.noClip, 'warn'); text.focus(); });
+    };
+  }
+
+  /* shared from YouTube (Android's Share menu): ?title=…&text=…&url=… — sent right away */
+  var params = new URLSearchParams(location.search);
+  var shared = [params.get('url'), params.get('text'), params.get('title')].filter(Boolean);
+  var link = shared.filter(function (s) { return /https?:\/\//i.test(s); })[0];
+  if (link || shared.length) {
+    text.value = (link || shared[0]).trim();
+    history.replaceState(null, '', '/enviar');
+    go();
+  }
+  drawRecent();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/enviar-sw.js', { scope: '/enviar' }).catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>

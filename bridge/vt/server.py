@@ -22,10 +22,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import dash, innertube
 from . import ytdlp
 from .account import Account
+from .inbox import Inbox, parse_shared
 from .innertube import YTError
 from .net import NetworkError
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 CHUNK = 64 * 1024
 STATUS_OF = {"network": 502, "blocked": 503, "age": 403, "unavailable": 404, "bad": 502, "auth": 401, "login": 401}
 HLS_HOSTS = (".googlevideo.com", ".youtube.com")
@@ -81,7 +82,13 @@ class Bridge(object):
         self.quiet = quiet
         self.mock = mock
         self.yt = innertube.InnerTube(upstream, hl=hl, gl=gl, log=self.log)
+        # one YouTube account per profile of the TV (Ajustes › Perfiles): the first one in cuenta.json, the others
+        # in cuenta-<perfil>.json next to it
+        self.account_path = account_path
         self.account = Account(upstream, account_path, log=self.log)
+        self.accounts = {"": self.account}
+        self.accounts_lock = threading.Lock()
+        self.inbox = Inbox()                 # what a phone sends to the TV (/enviar)
         if not mock:  # demo mode has no internet for yt-dlp
             self.yt.ytdlp = ytdlp.YtDlp(upstream, cookies_file=cookies_file, cookies_browser=cookies_browser,
                                         log=self.log)
@@ -99,6 +106,18 @@ class Bridge(object):
             os.makedirs(log_dir, exist_ok=True)
             self.log_file = os.path.join(log_dir, "tv-%s.jsonl" % time.strftime("%Y-%m-%d"))
 
+    def account_for(self, profile):
+        """The YouTube account of a profile of the TV ("" or "main": the first one)."""
+        profile = profile if profile and PROFILE.match(profile) and profile != "main" else ""
+        with self.accounts_lock:
+            acct = self.accounts.get(profile)
+            if acct is None:
+                path = None
+                if self.account_path:
+                    path = os.path.join(os.path.dirname(self.account_path), "cuenta-%s.json" % profile)
+                acct = self.accounts[profile] = Account(self.upstream, path, log=self.log)
+            return acct
+
     def log(self, message):
         if not self.quiet:
             print("[puente] %s" % message, flush=True)
@@ -114,6 +133,12 @@ class Bridge(object):
             with open(self.log_file, "a", encoding="utf-8") as fh:
                 for entry in entries:
                     fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+PROFILE = re.compile(r"^[a-z0-9]{1,16}$")
+TV_ID = re.compile(r"^[A-Za-z0-9]{4,32}$")
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+WEB_FILES = {"/enviar": "enviar.html", "/enviar.webmanifest": "enviar.webmanifest", "/enviar-sw.js": "enviar-sw.js"}
 
 
 def _first(query, name, default=""):
@@ -192,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
                     entries = []
                 self.bridge.tv_log(entries if isinstance(entries, list) else [entries])
                 return self._send(204, b"", "text/plain")
+            if url.path == "/api/send":
+                return self.send_to_tv(self._body(16 * 1024), query)
             if path.startswith("/api/account") or path in ("/api/rate", "/api/subscribe", "/api/watch",
                                                            "/api/watchlater"):
                 self._body()
@@ -220,6 +247,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.hls_proxy(path, query)
             if path.startswith("/api/"):
                 return self.api(path, query)
+            if path in WEB_FILES:
+                return self.web(WEB_FILES[path])
             return self.static(path)
         except YTError as err:
             self.bridge.log("%s -> %s: %s" % (path, err.kind, err.message))
@@ -241,8 +270,15 @@ class Handler(BaseHTTPRequestHandler):
         # the TV's language and country (Ajustes › Idioma, País) for everything this request asks YouTube
         yt.use_locale(_first(query, "hl") or None, _first(query, "gl") or None)
         loc = yt.locale()
+        acct = b.account_for(_first(query, "profile"))
+        if path == "/api/inbox":
+            tv = _first(query, "tv")
+            if not TV_ID.match(tv):
+                return self._error("bad", "falta tv", 400)
+            return self._json(b.inbox.wait(tv, _int(_first(query, "since"), -1), timeout=25))
         if path == "/api/status":
             return self._json({"name": "VidaaTube", "bridge": True, "version": VERSION, "mock": b.mock,
+                               "inbox": True, "profiles": True,
                                "https": isinstance(self.connection, ssl.SSLSocket),
                                "lan": b.lan_url, "hl": yt.hl, "gl": yt.gl, "uptime": int(time.time() - b.started),
                                "adsBlocked": yt.stats.as_dict(),
@@ -285,26 +321,26 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/captions":
             return self.captions(query)
         if path == "/api/account":
-            return self._json(b.account.status())
+            return self._json(acct.status())
         if path == "/api/account/poll":
-            return self._json(b.account.poll(yt.account_name))
+            return self._json(acct.poll(yt.account_name))
         if path == "/api/feed/account":
             fid, cont = _first(query, "id"), _first(query, "cont") or None
             if fid not in innertube.ACCOUNT_FEEDS:
                 return self._error("bad", "feed no válido", 400)
-            return self._json(b.account.with_token(lambda t: yt.account_feed(fid, t, cont)))
+            return self._json(acct.with_token(lambda t: yt.account_feed(fid, t, cont)))
         if path == "/api/playlist":
             pid, cont = _first(query, "id"), _first(query, "cont") or None
             if not re.match(r"^[A-Za-z0-9_-]{2,64}$", pid):
                 return self._error("bad", "lista no válida", 400)
-            if b.account.signed_in():
-                return self._json(b.account.with_token(lambda t: yt.playlist(pid, t, cont)))
+            if acct.signed_in():
+                return self._json(acct.with_token(lambda t: yt.playlist(pid, t, cont)))
             key = ("playlist", pid, cont, loc)
             page = b.pages.get(key) or b.pages.put(key, yt.playlist(pid, None, cont))
             return self._json(page)
         if path == "/api/state":
             vid = _first(query, "id")
-            return self._json(b.account.with_token(lambda t: yt.video_state(vid, t)))
+            return self._json(acct.with_token(lambda t: yt.video_state(vid, t)))
         if path == "/api/votes":
             return self._json(yt.votes(_first(query, "id")))
         if path == "/api/branding":
@@ -394,24 +430,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def account_post(self, path, query):
         b, yt = self.bridge, self.bridge.yt
+        acct = b.account_for(_first(query, "profile"))
         if path == "/api/account/start":
-            return self._json(b.account.start())
+            return self._json(acct.start())
         if path == "/api/account/signout":
-            b.pool.submit(b.account.sign_out)
+            b.pool.submit(acct.sign_out)
             return self._json({"signedIn": False, "name": ""})
         if path == "/api/rate":
             vid, rating = _first(query, "id"), _first(query, "r", "none")
-            b.account.with_token(lambda t: yt.rate(vid, rating, t))
+            acct.with_token(lambda t: yt.rate(vid, rating, t))
             return self._json({"rating": rating})
         if path == "/api/subscribe":
             cid, on = _first(query, "channel"), _first(query, "on") == "1"
-            b.account.with_token(lambda t: yt.set_subscribed(cid, on, t))
+            acct.with_token(lambda t: yt.set_subscribed(cid, on, t))
             return self._json({"subscribed": on})
         if path == "/api/watchlater":
             vid = _first(query, "id")
             if not re.match(r"^[A-Za-z0-9_-]{11}$", vid):
                 raise YTError("bad", "id de video no válido")
-            b.account.with_token(lambda t: yt.watch_later(vid, t))
+            acct.with_token(lambda t: yt.watch_later(vid, t))
             return self._json({"saved": True})
         if path == "/api/watch":
             return self._json(self.watch(query))
@@ -420,13 +457,14 @@ class Handler(BaseHTTPRequestHandler):
     def watch(self, query):
         """Your YouTube history: the start of a video, then the parts watched (as YouTube's TV app reports them)."""
         b, yt = self.bridge, self.bridge.yt
+        acct = b.account_for(_first(query, "profile"))
         vid, cpn = _first(query, "id"), _first(query, "cpn")
         if not re.match(r"^[A-Za-z0-9_-]{11}$", vid) or not re.match(r"^[A-Za-z0-9_-]{8,32}$", cpn):
             raise YTError("bad", "reporte no válido")
         key = (vid, cpn)
         tracking = b.tracking.get(key)
         if tracking is None:
-            tracking = b.tracking.put(key, b.account.with_token(lambda t: yt.playback_tracking(vid, t, cpn)))
+            tracking = b.tracking.put(key, acct.with_token(lambda t: yt.playback_tracking(vid, t, cpn)))
 
         def secs(name):
             try:
@@ -444,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
         if not base:
             return {"sent": False}
         url = base + ("&" if "?" in base else "?") + "ver=2&cpn=" + cpn + extra
-        b.account.with_token(lambda t: yt.report(url, t))
+        acct.with_token(lambda t: yt.report(url, t))
         return {"sent": True}
 
     # -- live streams (HLS), through the bridge: the TV's player needs CORS on every playlist and segment ----------
@@ -582,6 +620,35 @@ class Handler(BaseHTTPRequestHandler):
                    'L176 90 L150 108Z" fill="#fff"/><text x="16" y="164" font-family="sans-serif" font-size="22" '
                    'fill="#fff" opacity=".85">#%s</text></svg>' % (hue, (hue + 40) % 360, label))
         return self._send(200, svg, "image/svg+xml")
+
+    # -- sending from a phone (/enviar) -------------------------------------------------------------------------
+
+    def web(self, name):
+        """The phone's page, its manifest (so Android offers it in YouTube's Share) and its service worker."""
+        ctype = mimetypes.guess_type(name)[0] or "text/html"
+        if ctype.startswith("text/") or ctype.endswith("javascript") or ctype.endswith("json"):
+            ctype += "; charset=utf-8"
+        with open(os.path.join(WEB_DIR, name), "rb") as fh:
+            data = fh.read()
+        extra = {"Service-Worker-Allowed": "/enviar"} if name.endswith(".js") else None
+        return self._send(200, data, ctype, extra)
+
+    def send_to_tv(self, body, query):
+        try:
+            doc = json.loads(body.decode("utf-8", "replace")) if body else {}
+        except ValueError:
+            doc = {}
+        text = doc.get("text") if isinstance(doc, dict) else ""
+        text = text or _first(query, "text")
+        try:
+            item = parse_shared(text if isinstance(text, str) else "")
+        except ValueError as err:
+            return self._error("bad", str(err), 400)
+        if not item:
+            return self._error("bad", "no hay nada que mandar", 400)
+        self.bridge.inbox.send(item)
+        self.bridge.log("celular -> TV: %s" % json.dumps(item, ensure_ascii=False))
+        return self._json({"ok": True, "item": item, "tvs": self.bridge.inbox.listening()})
 
     def static(self, path):
         if self.bridge.mock and path.startswith("/mock/"):

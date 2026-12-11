@@ -16,7 +16,7 @@ var ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-['core/i18n.js', 'core/util.js', 'core/settings.js', 'sponsorblock.js'].forEach(function (f) {
+['core/profiles.js', 'core/i18n.js', 'core/util.js', 'core/settings.js', 'sponsorblock.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 });
 var VT = ctx.VT;

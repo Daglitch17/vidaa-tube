@@ -5,7 +5,9 @@
   'use strict';
   var VT = window.VT;
   var u = VT.u;
-  var KEY = 'vt.settings';
+  var BASE = 'vt.settings';
+  var KEY = VT.profiles.key(BASE);          // each profile has its settings (the first one, these keys)
+  var GLOBAL = { bridgeUrl: true };         // ...but the bridge is the TV's: kept with the first profile's
 
   var BEHAVIOURS = ['skip', 'skip-once', 'manual-skip', 'seekbar-only', 'ignore'];
 
@@ -54,9 +56,21 @@
   /* settings saved by earlier versions that are no longer settings are dropped */
   function load() {
     var saved = u.store.get(KEY, {}) || {};
+    var base = KEY === BASE ? saved : (u.store.get(BASE, {}) || {});
     var out = u.assign({}, DEFAULTS);
-    for (var k in DEFAULTS) if (DEFAULTS.hasOwnProperty(k) && saved.hasOwnProperty(k)) out[k] = saved[k];
+    for (var k in DEFAULTS) {
+      if (!DEFAULTS.hasOwnProperty(k)) continue;
+      var from = GLOBAL[k] ? base : saved;
+      if (from.hasOwnProperty(k)) out[k] = from[k];
+    }
     return out;
+  }
+  function save(key) {
+    u.store.set(KEY, values);
+    if (KEY === BASE || !(key === '*' || GLOBAL[key])) return;
+    var base = u.store.get(BASE, {}) || {};
+    for (var g in GLOBAL) if (GLOBAL.hasOwnProperty(g)) base[g] = values[g];
+    u.store.set(BASE, base);
   }
   var values = load();
   var events = new u.Emitter();
@@ -68,7 +82,7 @@
     get: function (key) { return values[key]; },
     set: function (key, value) {
       values[key] = value;
-      u.store.set(KEY, values);
+      save(key);
       events.emit('change', key, value);
     },
     category: function (id) {
@@ -81,9 +95,12 @@
     },
     /* the video codec follows the quality: H.264 works on every TV, VP9 is needed above 1080p */
     codec: function () { return +values.maxHeight > 1080 ? 'vp9' : 'avc1'; },
+    /* back to the defaults, except the bridge (without it the TV has no videos) */
     reset: function () {
-      values = u.assign({}, DEFAULTS);
-      u.store.set(KEY, values);
+      var keep = {};
+      for (var g in GLOBAL) if (GLOBAL.hasOwnProperty(g)) keep[g] = values[g];
+      values = u.assign({}, DEFAULTS, keep);
+      save('*');
       events.emit('change', '*');
     },
     on: function (name, fn) { events.on(name, fn); }

@@ -190,16 +190,23 @@
       if (backend && typeof window.MediaSource === 'function') VT.Engine.preload();
       splash(null);
       grabFocus();
-      var q = u.query();
-      if (backend && q.q) app.go('search', { q: q.q });
-      else app.go('home');
-      if (backend && q.list && /^[A-Za-z0-9_-]{2,64}$/.test(q.list) && !q.v) app.open('playlist', { id: q.list });
-      VT.install.offer();   // on a VIDAA TV that allows it: "Instalar VidaaTube en tu TV"
-      try { VT.install.tidy(); } catch (e) { /* never in the way of the app */ }
-      if (backend && q.v && /^[A-Za-z0-9_-]{11}$/.test(q.v)) app.open('player', { id: q.v, t: +q.t || 0 });
+      // a TV with several profiles asks who is watching when the app opens
+      if (VT.profiles.shouldAsk()) VT.ui.profiles.pick().then(function () { begin(backend); });
+      else begin(backend);
     });
   }
 
-  VT.log.info('VidaaTube 0.8.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
+  function begin(backend) {
+    var q = u.query();
+    if (backend && q.q) app.go('search', { q: q.q });
+    else app.go('home');
+    if (backend && q.list && /^[A-Za-z0-9_-]{2,64}$/.test(q.list) && !q.v) app.open('playlist', { id: q.list });
+    if (backend) VT.phone.listen();   // a phone can send videos to this TV (Ajustes › Desde el celular)
+    VT.install.offer();   // on a VIDAA TV that allows it: "Instalar VidaaTube en tu TV"
+    try { VT.install.tidy(); } catch (e) { /* never in the way of the app */ }
+    if (backend && q.v && /^[A-Za-z0-9_-]{11}$/.test(q.v)) app.open('player', { id: q.v, t: +q.t || 0 });
+  }
+
+  VT.log.info('VidaaTube 0.9.0', navigator.userAgent, window.innerWidth + 'x' + window.innerHeight);
   start();
 })();

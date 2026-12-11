@@ -55,7 +55,13 @@ with sync_playwright() as p:
     # -- sign in from Settings ------------------------------------------------------------------------------
     ev(page, "VT.app.go('settings')")
     page.wait_for_timeout(500)
-    check(ev(page, "VT.nav.current().textContent.indexOf('Iniciar sesión') >= 0"), "Ajustes abre en Iniciar sesión")
+    check(ev(page, "VT.nav.current().textContent.indexOf('Perfil') === 0"), "Ajustes abre en Perfil")
+    for _ in range(4):                                             # Perfil, Agregar, Cambiar el nombre, Iniciar sesión
+        if ev(page, "VT.nav.current().textContent.indexOf('Iniciar sesión') >= 0"):
+            break
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(150)
+    check(ev(page, "VT.nav.current().textContent.indexOf('Iniciar sesión') >= 0"), "y abajo, Iniciar sesión")
     page.keyboard.press("Enter")
     page.wait_for_timeout(1200)
     check("VTD-MOCK" in ev(page, "document.querySelector('.signin').innerText"), "se muestra el código")
@@ -152,10 +158,10 @@ with sync_playwright() as p:
     ev(page, "VT.app.go('settings')")
     page.wait_for_timeout(500)
     sections = ev(page, "[].map.call(document.querySelectorAll('.set-section'), function (s) { return s.textContent })")
-    check(sections == ["Cuenta de YouTube", "Puente", "Idioma y país", "Reproducción", "SponsorBlock", "Apariencia",
-                       "Instalar en la TV", "Más"], "Ajustes, en pocas secciones: %s" % sections)
+    check(sections == ["Perfil", "Cuenta de YouTube", "Puente", "Desde el celular", "Idioma y país", "Reproducción",
+                       "SponsorBlock", "Apariencia", "Instalar en la TV", "Más"], "Ajustes, en pocas secciones: %s" % sections)
     rows = ev(page, "document.querySelectorAll('.set-row').length")
-    check(rows <= 24, "y pocas opciones (%d)" % rows)
+    check(rows <= 26, "y pocas opciones (%d)" % rows)
     shot(page, "12-settings-light")
     # SponsorBlock: one choice instead of one per category
     ev(page, "[].filter.call(document.querySelectorAll('.set-row'), function (r) { return r.textContent.indexOf('Saltar patrocinios') === 0 })[0].vtCycle(1)")
@@ -209,7 +215,7 @@ with sync_playwright() as p:
     ev(page, "VT.app.go('settings')")
     page.wait_for_timeout(500)
     sections = ev(page, "[].map.call(document.querySelectorAll('.set-section'), function (s) { return s.textContent })")
-    check(sections[:3] == ["YouTube account", "Bridge", "Language and country"], "Ajustes en inglés: %s" % sections)
+    check(sections[:4] == ["Profile", "YouTube account", "Bridge", "From your phone"], "Ajustes en inglés: %s" % sections)
     open_row("Country")
     names = ev(page, "[].map.call(document.querySelectorAll('.panel .opt'), function (o) { return o.textContent })")
     check(len(names) >= 100 and any("United States" in n for n in names), "los países de YouTube: %d" % len(names))

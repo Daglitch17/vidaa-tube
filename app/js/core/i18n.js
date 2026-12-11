@@ -51,7 +51,7 @@
   var DEFAULT_LANG = 'es-419', DEFAULT_REGION = 'MX';
 
   function saved() {
-    try { return JSON.parse(window.localStorage.getItem('vt.settings')) || {}; } catch (e) { return {}; }
+    try { return JSON.parse(window.localStorage.getItem(VT.profiles.key('vt.settings'))) || {}; } catch (e) { return {}; }
   }
   function uiOf(lang) {
     var base = String(lang || DEFAULT_LANG).split('-')[0];

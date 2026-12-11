@@ -5,7 +5,7 @@
   var u = VT.u;
   var el = u.el;
   var S = VT.settings;
-  var VERSION = '0.8.0';
+  var VERSION = '0.9.0';
   var t = VT.t;
 
   VT.screens.settings = function () {
@@ -74,6 +74,20 @@
       });
     }
 
+    /* who is watching: each profile with its history, channels, settings and YouTube account */
+    function profile() {
+      var P = VT.profiles, me = P.current();
+      section(t('Perfil'));
+      row(t('Perfil'), t('Cada perfil tiene su historial, sus canales, sus ajustes y su cuenta de YouTube'), function () {
+        return P.name(me);
+      }, function () { VT.ui.profiles.pick(); }, null, P.color(me));
+      row(t('Agregar un perfil'), null, null, function () { VT.ui.profiles.add(); });
+      row(t('Cambiar el nombre'), null, function () { return me.name || ''; }, function () {
+        VT.ui.profiles.rename().then(function (changed) { if (changed) redraw(); });
+      });
+      if (me.id !== P.MAIN) row(t('Borrar este perfil'), null, null, function () { VT.ui.profiles.remove(); });
+    }
+
     function account() {
       section(t('Cuenta de YouTube'));
       if (!VT.api.canAccount()) {
@@ -105,6 +119,14 @@
           if (!VT.api.ready()) return t('Sin conexión');
           return t('{url} · conectado', { url: S.get('bridgeUrl') || t('Esta dirección') });
         });
+    }
+
+    /* the phone's page on the bridge: a QR code to open it */
+    function phone() {
+      if (!VT.phone.available()) return;
+      section(t('Desde el celular'));
+      row(t('Mandar videos desde el celular'), t('Pega un link de YouTube o busca desde tu celular, sin escribir con el control'),
+        null, function () { VT.phone.dialog(); });
     }
 
     /* YouTube's language and country (all it offers): its titles, search and subtitles, and the menus */
@@ -249,8 +271,10 @@
     }
 
     function build() {
+      profile();
       account();
       bridge();
+      phone();
       language();
       playback();
       sponsorBlock();

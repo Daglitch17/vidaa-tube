@@ -1,0 +1,18 @@
+{
+  "name": "VidaaTube: mandar a la TV",
+  "short_name": "VidaaTube",
+  "description": "Manda videos de YouTube a VidaaTube en tu TV",
+  "start_url": "/enviar",
+  "scope": "/enviar",
+  "display": "standalone",
+  "background_color": "#0f0f0f",
+  "theme_color": "#0f0f0f",
+  "icons": [
+    {"src": "/img/icono.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ],
+  "share_target": {
+    "action": "/enviar",
+    "method": "GET",
+    "params": {"title": "title", "text": "text", "url": "url"}
+  }
+}

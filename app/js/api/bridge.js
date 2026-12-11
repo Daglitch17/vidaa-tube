@@ -9,10 +9,12 @@
     this.base = (base || '').replace(/\/+$/, '');
   }
 
-  /* every request carries the language and country of Ajustes: YouTube answers in them */
+  /* every request carries the language and country of Ajustes (YouTube answers in them) and the profile (the
+     bridge keeps a YouTube account for each) */
   Bridge.prototype.url = function (path, params) {
-    var S = VT.settings;
-    return this.base + path + u.qs(u.assign({ hl: S.get('lang'), gl: S.get('region') }, params || {}));
+    var S = VT.settings, profile = VT.profiles.id();
+    return this.base + path + u.qs(u.assign({ hl: S.get('lang'), gl: S.get('region'),
+                                              profile: profile === VT.profiles.MAIN ? null : profile }, params || {}));
   };
   Bridge.prototype.abs = function (path) {
     if (!path) return path;

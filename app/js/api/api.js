@@ -123,7 +123,9 @@
 
   /* ---- kept on the TV ---------------------------------------------------------------------------------------- */
 
-  var FOLLOWS = 'vt.follows', HISTORY = 'vt.history', STATS = 'vt.stats', LISTS = 'vt.lists';
+  // each profile has its own (Ajustes › Perfil)
+  var P = VT.profiles;
+  var FOLLOWS = P.key('vt.follows'), HISTORY = P.key('vt.history'), STATS = P.key('vt.stats'), LISTS = P.key('vt.lists');
 
   VT.lib = {
     on: function (n, f) { events.on(n, f); },

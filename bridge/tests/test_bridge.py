@@ -290,6 +290,7 @@ def served(tmp_path):
         body = reply.read()
         return json.loads(body) if "json" in (reply.headers.get("Content-Type") or "") else body
 
+    call.base = base
     yield call, up
     httpd.shutdown()
     httpd.server_close()
@@ -532,3 +533,71 @@ def test_audio_track_in_the_chosen_language():
     track = lambda lang: innertube.pick_adaptive(fmts, 1080, lang=lang)[1]["audioTrackId"]
     assert track("es-419") == "es-419.3" and track("pt-PT") == "pt-BR.3"
     assert track("ja") == "en.4" and track("") == "en.4"          # no Japanese track: the original one
+
+
+def test_each_profile_has_its_own_account(served, tmp_path):
+    """Ajustes › Perfiles: each profile of the TV signs in to its own YouTube account on the bridge."""
+    call, up = served
+    assert call("/api/account/start?profile=p2", "POST")["userCode"] == "VTD-MOCK"
+    call("/api/account/poll?profile=p2")
+    assert call("/api/account/poll?profile=p2")["state"] == "done"
+    assert call("/api/account?profile=p2")["signedIn"] is True
+    assert call("/api/account")["signedIn"] is False                       # the first profile is still signed out
+    assert call("/api/account?profile=main")["signedIn"] is False
+    assert (tmp_path / "cuenta-p2.json").exists() and not (tmp_path / "cuenta.json").exists()
+    assert call("/api/account?profile=../x")["signedIn"] is False           # not a profile: the first one
+    assert call("/api/account/signout?profile=p2", "POST")["signedIn"] is False
+
+
+def test_parse_what_a_phone_shares():
+    from vt.inbox import parse_shared
+    assert parse_shared("https://youtu.be/dQw4w9WgXcQ?si=abc") == {"kind": "video", "id": "dQw4w9WgXcQ", "t": 0, "list": ""}
+    assert parse_shared("Mira esto https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s") == {
+        "kind": "video", "id": "dQw4w9WgXcQ", "t": 90, "list": ""}
+    assert parse_shared("https://m.youtube.com/shorts/dQw4w9WgXcQ")["id"] == "dQw4w9WgXcQ"
+    assert parse_shared("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc123")["list"] == "PLabc123"
+    assert parse_shared("https://www.youtube.com/playlist?list=PLabc123") == {"kind": "playlist", "id": "PLabc123"}
+    assert parse_shared("https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw") == {
+        "kind": "channel", "id": "UCuAXFkgsw1L7xaCfnd5JJOw"}
+    assert parse_shared("https://www.youtube.com/@Veritasium") == {"kind": "search", "q": "@Veritasium"}
+    assert parse_shared("  música para programar ") == {"kind": "search", "q": "música para programar"}
+    assert parse_shared("") is None
+    with pytest.raises(ValueError):
+        parse_shared("https://example.com/watch?v=dQw4w9WgXcQ")
+
+
+def served_base(call):
+    return call.base
+
+
+def test_send_from_a_phone_to_the_tv(served):
+    """/enviar: the phone's page; /api/send leaves it in the inbox; the TV waiting on /api/inbox gets it at once."""
+    call, up = served
+    page = call("/enviar").decode()
+    assert "Mandar a la TV" in page and "/enviar.webmanifest" in page
+    manifest = call("/enviar.webmanifest")                      # served as JSON
+    assert manifest["share_target"]["action"] == "/enviar" and manifest["scope"] == "/enviar"
+    assert b"serviceWorker" not in call("/enviar-sw.js") and b"fetch" in call("/enviar-sw.js")
+
+    seq = call("/api/inbox?tv=tvA1&since=-1")["seq"]           # a TV that just opened: nothing old
+    got = {}
+
+    def tv():
+        got.update(call("/api/inbox?tv=tvA1&since=%d" % seq))  # waits for the phone
+
+    waiting = threading.Thread(target=tv)
+    waiting.start()
+    import time as _time
+    _time.sleep(0.3)
+    req = urllib.request.Request(served_base(call) + "/api/send", method="POST",
+                                 data=json.dumps({"text": "https://youtu.be/mockVid0003?t=42"}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    sent = json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req).read())
+    assert sent["ok"] and sent["tvs"] == 1 and sent["item"]["kind"] == "video"
+    waiting.join(10)
+    assert got["items"] and got["items"][0]["id"] == "mockVid0003" and got["items"][0]["t"] == 42
+    try:
+        call("/api/send?text=https://example.com/x", "POST")
+        assert False, "expected 400"
+    except urllib.error.HTTPError as err:
+        assert err.code == 400

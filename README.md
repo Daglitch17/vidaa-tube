@@ -40,6 +40,12 @@ Apaga la TV y desconéctala 10 segundos: VidaaTube ya está en el menú.
 
 Prende la Raspberry y abre **VidaaTube** desde el menú de la TV.
 
+- **Desde el celular:** en **Ajustes › Desde el celular** escanea el código QR. Pega un link de YouTube o escribe qué
+  buscar, y se abre en la TV. En Android, instala esa página (menú ⋮ › Instalar app) y aparece en **Compartir** de la
+  app de YouTube.
+- **Perfiles:** en **Ajustes › Perfil** agrega uno por persona, cada uno con su historial, canales, ajustes y cuenta
+  de YouTube. Al abrir la app pregunta quién está viendo.
+
 En **Ajustes › Idioma y país** eliges cualquiera de los idiomas y países de YouTube: cambian los títulos, la
 búsqueda, los subtítulos, el audio doblado y lo popular. Los menús vienen en español, inglés, portugués, francés,
 alemán, italiano y danés (en los demás idiomas, en inglés).
@@ -55,7 +61,7 @@ Si la TV no encuentra el puente, pon el DNS de la TV en `1.1.1.1` (Configuració
 
 ## Licencia
 
-GPL-3.0. Usa ideas o código de ReVanced, Playtube, Shaka Player, la fuente Roboto (SIL OFL), SponsorBlock,
+GPL-3.0. Usa ideas o código de ReVanced, Playtube, Shaka Player, qrcode-generator (MIT), la fuente Roboto (SIL OFL), SponsorBlock,
 Return YouTube Dislike y DeArrow. No está afiliado a Google, YouTube ni Hisense.
 
 Pruebas: `python -m pytest bridge/tests`, `node tests/sponsorblock.test.js` y `node tests/i18n.test.js`; con

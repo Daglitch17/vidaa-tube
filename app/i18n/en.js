@@ -339,5 +339,22 @@ window.VT.i18n.add({
   "en vivo (HLS)": "live (HLS)",
   "HLS (nativo)": "HLS (native)",
   "progresivo (respaldo)": "progressive (fallback)",
-  "progresivo": "progressive"
+  "progresivo": "progressive",
+  "Principal": "Main",
+  "Desde el celular": "From your phone",
+  "Mandar videos desde el celular": "Send videos from your phone",
+  "Escanea el código con la cámara del celular (en el mismo Wi-Fi), pega un link de YouTube o escribe qué buscar, y se abre aquí.": "Scan the code with your phone's camera (on the same Wi-Fi), paste a YouTube link or type what to search for, and it opens here.",
+  "En Android, instala la página desde el menú del navegador: aparecerá en <b>Compartir</b> de la app de YouTube.": "On Android, install the page from the browser's menu: it will show up in the YouTube app's <b>Share</b>.",
+  "Nombre del perfil": "Profile name",
+  "Tendrá su propio historial, canales, ajustes y cuenta de YouTube": "It will have its own history, channels, settings and YouTube account",
+  "Agregar": "Add",
+  "¿Quién está viendo?": "Who's watching?",
+  "¿Borrar el perfil {name}?": "Delete the profile {name}?",
+  "Se borran su historial, sus canales, sus listas y sus ajustes de esta TV, y se cierra su cuenta de YouTube.": "Its history, channels, playlists and settings are deleted from this TV, and its YouTube account is signed out.",
+  "Perfil": "Profile",
+  "Cada perfil tiene su historial, sus canales, sus ajustes y su cuenta de YouTube": "Each profile has its own history, channels, settings and YouTube account",
+  "Agregar un perfil": "Add a profile",
+  "Cambiar el nombre": "Rename",
+  "Borrar este perfil": "Delete this profile",
+  "Pega un link de YouTube o busca desde tu celular, sin escribir con el control": "Paste a YouTube link or search from your phone, without typing with the remote"
 });

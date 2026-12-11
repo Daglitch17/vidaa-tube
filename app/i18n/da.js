@@ -339,5 +339,22 @@ window.VT.i18n.add({
   "en vivo (HLS)": "live (HLS)",
   "HLS (nativo)": "HLS (indbygget)",
   "progresivo (respaldo)": "progressiv (reserve)",
-  "progresivo": "progressiv"
+  "progresivo": "progressiv",
+  "Principal": "Hovedprofil",
+  "Desde el celular": "Fra telefonen",
+  "Mandar videos desde el celular": "Send videoer fra telefonen",
+  "Escanea el código con la cámara del celular (en el mismo Wi-Fi), pega un link de YouTube o escribe qué buscar, y se abre aquí.": "Scan koden med telefonens kamera (på samme Wi-Fi), indsæt et YouTube-link eller skriv, hvad du vil søge efter, og det åbner her.",
+  "En Android, instala la página desde el menú del navegador: aparecerá en <b>Compartir</b> de la app de YouTube.": "På Android skal du installere siden fra browserens menu: så vises den under <b>Del</b> i YouTube-appen.",
+  "Nombre del perfil": "Profilnavn",
+  "Tendrá su propio historial, canales, ajustes y cuenta de YouTube": "Den får sin egen historik, sine egne kanaler, indstillinger og YouTube-konto",
+  "Agregar": "Tilføj",
+  "¿Quién está viendo?": "Hvem ser med?",
+  "¿Borrar el perfil {name}?": "Slette profilen {name}?",
+  "Se borran su historial, sus canales, sus listas y sus ajustes de esta TV, y se cierra su cuenta de YouTube.": "Historik, kanaler, playlister og indstillinger slettes fra dette tv, og YouTube-kontoen logges ud.",
+  "Perfil": "Profil",
+  "Cada perfil tiene su historial, sus canales, sus ajustes y su cuenta de YouTube": "Hver profil har sin egen historik, sine kanaler, indstillinger og YouTube-konto",
+  "Agregar un perfil": "Tilføj en profil",
+  "Cambiar el nombre": "Omdøb",
+  "Borrar este perfil": "Slet denne profil",
+  "Pega un link de YouTube o busca desde tu celular, sin escribir con el control": "Indsæt et YouTube-link eller søg fra telefonen uden at skrive med fjernbetjeningen"
 });

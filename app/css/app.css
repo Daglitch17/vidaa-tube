@@ -195,6 +195,29 @@ html.pointer .row-arrow { display: block; }
 .dialog { position: absolute; left: 50%; top: 50%; width: 90rem; margin-left: -45rem; -webkit-transform: translateY(-50%);
   transform: translateY(-50%); background: #212121; border-radius: 2.4rem; padding: 4.4rem 4.8rem; }
 .dialog.wide { width: 120rem; margin-left: -60rem; }
+.phone-body { display: -webkit-box; display: -webkit-flex; display: flex; margin-bottom: 3.2rem; }
+.phone-body > div:last-child { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; }
+.phone .qr { width: 34rem; height: 34rem; margin-right: 4rem; -webkit-flex-shrink: 0; flex-shrink: 0; background: #fff; border-radius: 1.2rem; overflow: hidden; }
+.phone .qr svg { display: block; width: 100%; height: 100%; }
+.phone p { margin-bottom: 2rem; }
+
+/* "¿Quién está viendo?" */
+.who { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #0f0f0f; text-align: center; padding-top: 26vh; }
+.who h1 { font-size: 5.6rem; font-weight: 500; margin-bottom: 7rem; }
+.who-list { display: inline-block; white-space: nowrap; }
+.who-item { display: inline-block; vertical-align: top; width: 24rem; margin: 0 2rem; padding: 2rem 0; border-radius: 2rem; }
+.who-avatar { width: 6rem; height: 6rem; line-height: 6rem; border-radius: 50%; display: inline-block; text-align: center;
+  font-size: 3rem; font-weight: 500; color: #fff; }
+.who-avatar.big { width: 16rem; height: 16rem; line-height: 16rem; font-size: 7.2rem; }
+.who-item.add .who-avatar { border: .4rem solid #555; line-height: 15.2rem; color: #aaa; font-weight: 400; }
+.who-name { font-size: 3rem; margin-top: 2.4rem; color: #ccc; overflow: hidden; text-overflow: ellipsis; padding: 0 1rem; }
+.who-item.focus { background: #f1f1f1; }
+.who-item.focus .who-name { color: #0f0f0f; }
+.who-item.focus .who-avatar.big { box-shadow: 0 0 0 .6rem #f1f1f1, 0 0 0 1.2rem rgba(0,0,0,.15); }
+html.t-light .who { background: #f9f9f9; }
+html.t-light .who-name { color: #333; }
+html.t-light .who-item.focus { background: #0f0f0f; }
+html.t-light .who-item.focus .who-name { color: #fff; }
 .dialog h2 { font-size: 3.4rem; font-weight: 500; margin-bottom: 1.2rem; }
 .dialog p { color: #ccc; font-size: 2.5rem; margin-bottom: 3.2rem; }
 .dialog .kbd .key { background: #303030; }
